@@ -32,6 +32,13 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
+import {
+  markEventFailed,
+  markEventProcessed,
+  markEventProcessing,
+  recordWebhookEvent,
+  type RecordedEvent,
+} from '@/lib/whatsapp/webhook-event-store'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -265,6 +272,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
+  // Save first (migration 063): the payload is in the database before
+  // Meta gets its 200, so a crash during processing can't lose it. If
+  // the save fails, answer 500 so Meta retries rather than dropping it.
+  let recorded: RecordedEvent
+  try {
+    recorded = await recordWebhookEvent(supabaseAdmin(), rawBody, body)
+  } catch (error) {
+    console.error('[webhook] could not save event; asking Meta to retry:', error)
+    return NextResponse.json({ error: 'Could not save event' }, { status: 500 })
+  }
+  if (recorded.kind === 'already-processed') {
+    // Meta resent a delivery we already handled.
+    return NextResponse.json({ status: 'duplicate' }, { status: 200 })
+  }
+  const storedEvent = recorded.kind === 'stored' ? recorded : null
+
   // Process AFTER the response so we ack Meta within their ~20s timeout
   // (a slow ack triggers Meta retries + duplicate inserts), while still
   // guaranteeing the work runs to completion.
@@ -280,10 +303,13 @@ export async function POST(request: Request) {
   // keeps the function alive until it resolves (within the route's
   // maxDuration).
   after(async () => {
+    if (storedEvent) await markEventProcessing(supabaseAdmin(), storedEvent)
     try {
       await processWebhook(body)
+      if (storedEvent) await markEventProcessed(supabaseAdmin(), storedEvent.id)
     } catch (error) {
       console.error('Error processing webhook:', error)
+      if (storedEvent) await markEventFailed(supabaseAdmin(), storedEvent.id, error)
     }
   })
 

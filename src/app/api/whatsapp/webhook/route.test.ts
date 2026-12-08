@@ -255,6 +255,20 @@ vi.mock('@/lib/contacts/dedupe', () => ({
 vi.mock('@/lib/whatsapp/webhook-signature', () => ({
   verifyMetaWebhookSignature: () => true,
 }))
+// "Save first" event store (migration 063). Defaults to a fresh save
+// so every existing test exercises the normal path.
+const store = vi.hoisted(() => ({
+  record: vi.fn(),
+  processing: vi.fn(),
+  processed: vi.fn(),
+  failed: vi.fn(),
+}))
+vi.mock('@/lib/whatsapp/webhook-event-store', () => ({
+  recordWebhookEvent: store.record,
+  markEventProcessing: store.processing,
+  markEventProcessed: store.processed,
+  markEventFailed: store.failed,
+}))
 vi.mock('@/lib/whatsapp/template-webhook', () => ({
   isTemplateWebhookField: (field: string) =>
     field.startsWith('message_template_'),
@@ -362,6 +376,7 @@ async function runStatusWebhook(status: Record<string, unknown>) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  store.record.mockResolvedValue({ kind: 'stored', id: 'evt-1', attempts: 0 })
   h.state.messageUpsertResult = [{ id: 'msg-1' }]
   h.state.firstInboundUnclaimed = true
   h.state.firstInboundClaims = 0
@@ -1227,5 +1242,60 @@ describe('inbound webhook: first_inbound_message fires once', () => {
     h.state.messageUpsertResult = []
     await runWebhook()
     expect(h.state.firstInboundClaims).toBe(0)
+  })
+})
+
+describe('inbound webhook: save first (event store)', () => {
+  it('saves the signed bytes before answering, then marks the event processed', async () => {
+    const res = (await runWebhook()) as unknown as { init?: { status?: number } }
+
+    expect(res.init?.status).toBe(200)
+    expect(store.record).toHaveBeenCalledTimes(1)
+    const [, rawBody, payload] = store.record.mock.calls[0]
+    expect(JSON.parse(rawBody as string)).toEqual(payload)
+    expect(store.processing).toHaveBeenCalledWith(expect.anything(), {
+      kind: 'stored',
+      id: 'evt-1',
+      attempts: 0,
+    })
+    expect(store.processed).toHaveBeenCalledWith(expect.anything(), 'evt-1')
+    expect(store.failed).not.toHaveBeenCalled()
+  })
+
+  it('answers 500 and schedules nothing when the event cannot be saved', async () => {
+    store.record.mockRejectedValueOnce(new Error('db down'))
+    const before = h.state.afterCallbacks.length
+
+    const res = (await POST(inboundRequest())) as unknown as { init?: { status?: number } }
+
+    // Not 200: Meta must retry instead of the message being lost.
+    expect(res.init?.status).toBe(500)
+    expect(h.state.afterCallbacks).toHaveLength(before)
+  })
+
+  it('acks a resent delivery that was already processed without redoing it', async () => {
+    store.record.mockResolvedValueOnce({ kind: 'already-processed', id: 'evt-1' })
+    const before = h.state.afterCallbacks.length
+
+    const res = (await POST(inboundRequest())) as unknown as {
+      body?: { status?: string }
+      init?: { status?: number }
+    }
+
+    expect(res.init?.status).toBe(200)
+    expect(res.body?.status).toBe('duplicate')
+    expect(h.state.afterCallbacks).toHaveLength(before)
+    expect(h.state.upsertCalls).toHaveLength(0)
+  })
+
+  it('still processes when the table is missing (migration not applied yet)', async () => {
+    store.record.mockResolvedValueOnce({ kind: 'store-unavailable' })
+
+    const res = (await runWebhook()) as unknown as { init?: { status?: number } }
+
+    expect(res.init?.status).toBe(200)
+    expect(h.state.upsertCalls.length).toBeGreaterThan(0)
+    expect(store.processing).not.toHaveBeenCalled()
+    expect(store.processed).not.toHaveBeenCalled()
   })
 })
