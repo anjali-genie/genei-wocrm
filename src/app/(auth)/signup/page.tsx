@@ -15,7 +15,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { MessageSquare, CheckCircle, UsersRound } from "lucide-react";
+import { MessageSquare, CheckCircle, UsersRound, Lock } from "lucide-react";
+import { useSignupMode } from "@/hooks/use-signup-mode";
 
 // `useSearchParams` opts the component out of static prerendering
 // unless wrapped in Suspense — same pattern as /login.
@@ -36,6 +37,7 @@ function SignupPageInner() {
   // redeem step instead of being dropped on /dashboard.
   const inviteToken = searchParams.get("invite");
   const t = useTranslations("SignupPage");
+  const signupMode = useSignupMode();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -135,6 +137,38 @@ function SignupPageInner() {
                   : "/login"
               }
             >
+              <Button
+                variant="outline"
+                className="w-full border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                {t("backToSignIn")}
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  // Invite-only (migration 062) and no invite: the database would
+  // refuse this sign-up, so say so instead of showing the form.
+  if (!inviteToken && signupMode === "invite") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <Card className="w-full max-w-md border-border bg-card">
+          <CardHeader className="items-center text-center">
+            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
+              <Lock className="h-6 w-6 text-primary" />
+            </div>
+            <CardTitle className="text-xl text-foreground">
+              {t("inviteOnlyTitle")}
+            </CardTitle>
+            <CardDescription className="text-muted-foreground">
+              {t("signupClosed")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link href="/login">
               <Button
                 variant="outline"
                 className="w-full border-border text-muted-foreground hover:bg-muted hover:text-foreground"

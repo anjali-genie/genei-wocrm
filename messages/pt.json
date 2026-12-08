@@ -2282,6 +2282,7 @@
     "submit": "Criar conta",
     "haveAccount": "Já tem uma conta?",
     "signIn": "Entrar",
+    "inviteOnlyTitle": "Somente por convite",
     "signupClosed": "O cadastro é apenas por convite. Peça ao seu administrador um link de convite.",
     "inviteInvalid": "Este link de convite é inválido, expirou ou já foi usado. Peça um novo ao seu administrador."
   },

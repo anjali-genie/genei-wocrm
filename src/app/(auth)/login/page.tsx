@@ -4,6 +4,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { useSignupMode } from "@/hooks/use-signup-mode";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,11 @@ function LoginPageInner() {
   // page to accept rather than to /dashboard.
   const inviteToken = searchParams.get("invite");
   const t = useTranslations("LoginPage");
+  // Invite-only (migration 062): don't offer "Create account" to
+  // someone without an invite — the database would refuse them.
+  const signupMode = useSignupMode();
+  const showSignupLink =
+    !!inviteToken || (signupMode !== null && signupMode !== "invite");
   // Set by /auth/callback when an emailed link (confirmation, password
   // reset) could not be turned into a session — see src/lib/auth/callback.ts.
   const linkError = searchParams.get("error");
@@ -162,6 +168,7 @@ function LoginPageInner() {
             </Button>
           </form>
 
+          {showSignupLink && (
           <p className="mt-6 text-center text-sm text-muted-foreground">
             {t('noAccount')}{" "}
             <Link
@@ -175,6 +182,7 @@ function LoginPageInner() {
               {t('createAccount')}
             </Link>
           </p>
+          )}
         </CardContent>
       </Card>
     </div>

@@ -2282,6 +2282,7 @@
     "submit": "Create account",
     "haveAccount": "Already have an account?",
     "signIn": "Sign in",
+    "inviteOnlyTitle": "Invite only",
     "signupClosed": "Sign-up is invite-only. Ask your admin to send you an invite link.",
     "inviteInvalid": "This invite link is invalid, expired or already used. Ask your admin for a new one."
   },

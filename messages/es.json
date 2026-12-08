@@ -2282,6 +2282,7 @@
     "submit": "Crear cuenta",
     "haveAccount": "¿Ya tienes una cuenta?",
     "signIn": "Iniciar sesión",
+    "inviteOnlyTitle": "Solo por invitación",
     "signupClosed": "El registro es solo por invitación. Pide a tu administrador un enlace de invitación.",
     "inviteInvalid": "Este enlace de invitación no es válido, caducó o ya se usó. Pide uno nuevo a tu administrador."
   },
