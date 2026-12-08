@@ -112,6 +112,8 @@ interface MediaDraft {
 interface MessageComposerProps {
   conversationId: string;
   sessionExpired: boolean;
+  /** Contact replied STOP — every send is refused until they send START. */
+  optedOut?: boolean;
   onSend: (text: string, replyToId?: string) => void;
   onSendMedia: (payload: SendMediaPayload) => void;
   onSendInteractive: (payload: InteractiveMessagePayload, replyToId?: string) => void;
@@ -133,7 +135,8 @@ const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 
 export function MessageComposer({
   conversationId,
-  sessionExpired,
+  sessionExpired: windowExpired,
+  optedOut = false,
   onSend,
   onSendMedia,
   onSendInteractive,
@@ -142,6 +145,9 @@ export function MessageComposer({
   onClearReply,
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
+  // An opted-out contact blocks every input exactly like an expired
+  // window does; the banner below explains which one applies.
+  const sessionExpired = windowExpired || optedOut;
   const tGate = useTranslations("GatedButton");
 
   const [text, setText] = useState("");
@@ -563,7 +569,12 @@ export function MessageComposer({
           />
         </div>
       )}
-      {sessionExpired && (
+      {optedOut && (
+        <div className="mb-2 rounded-lg bg-red-500/10 px-3 py-2">
+          <p className="text-xs text-red-400">{t("optedOutHint")}</p>
+        </div>
+      )}
+      {!optedOut && sessionExpired && (
         <div className="mb-2 flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2">
           <p className="text-xs text-amber-400">
             {t("sessionExpiredHint")}
@@ -724,7 +735,8 @@ export function MessageComposer({
             canAct={!readOnly}
             gateReason={tGate("reasons.sendMessages")}
             title={readOnly ? undefined : t("sendTemplate")}
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+            disabled={optedOut}
+            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
             onClick={onOpenTemplates}
           >
             <LayoutTemplate className="h-4 w-4" />
@@ -757,7 +769,9 @@ export function MessageComposer({
               readOnly
                 ? t("readOnlyPlaceholder")
                 : sessionExpired
-                  ? t("sessionExpiredPlaceholder")
+                  ? optedOut
+                    ? t("optedOutPlaceholder")
+                    : t("sessionExpiredPlaceholder")
                   : t("typeMessagePlaceholder")
             }
             disabled={sessionExpired || readOnly}

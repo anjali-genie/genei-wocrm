@@ -1,3 +1,8 @@
+import {
+  listOptedOutPhoneDigits,
+  OPTED_OUT_RECIPIENT_ERROR,
+  phoneDigits,
+} from '@/lib/policy/opt-out'
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api'
@@ -163,12 +168,25 @@ export async function POST(request: Request) {
     }
     const templateRow = resolvedTemplate.row
 
+    // Policy gate: contacts who replied STOP are skipped, never sent to.
+    const optedOutPhones = await listOptedOutPhoneDigits(supabase, accountId)
+
     const results: BroadcastResult[] = []
     let sentCount = 0
     let failedCount = 0
 
     for (const recipient of recipients) {
       const sanitized = sanitizePhoneForMeta(recipient.phone)
+
+      if (optedOutPhones.size > 0 && optedOutPhones.has(phoneDigits(sanitized))) {
+        results.push({
+          phone: recipient.phone,
+          status: 'failed',
+          error: OPTED_OUT_RECIPIENT_ERROR,
+        })
+        failedCount++
+        continue
+      }
 
       if (!isValidE164(sanitized)) {
         results.push({

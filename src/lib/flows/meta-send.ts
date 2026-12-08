@@ -17,6 +17,7 @@ import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity'
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope'
 import { supabaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
+import { assertContactNotOptedOut } from '@/lib/policy/opt-out'
 
 const t = getT('LibErrors')
 
@@ -103,6 +104,8 @@ export async function engineSendText(
   if (contactErr || !contact) {
     throw new Error(t('send.contactNotFound'))
   }
+  // Policy gate: never message a contact who replied STOP (migration 064).
+  await assertContactNotOptedOut(db, args.accountId, contact.id)
 
   // Same for the conversation the message lands in — see
   // conversation-scope.ts (GHSA-m4fx-g6pr-hrw8).
@@ -217,6 +220,8 @@ export async function engineSendMedia(
   if (contactErr || !contact) {
     throw new Error(t('send.contactNotFound'))
   }
+  // Policy gate: never message a contact who replied STOP (migration 064).
+  await assertContactNotOptedOut(db, args.accountId, contact.id)
 
   // Same for the conversation the message lands in — see
   // conversation-scope.ts (GHSA-m4fx-g6pr-hrw8).
@@ -373,6 +378,8 @@ async function sendInteractiveViaMeta(
   if (contactErr || !contact) {
     throw new Error(t('send.contactNotFound'))
   }
+  // Policy gate: never message a contact who replied STOP (migration 064).
+  await assertContactNotOptedOut(db, input.accountId, contact.id)
 
   // Same for the conversation the message lands in — see
   // conversation-scope.ts (GHSA-m4fx-g6pr-hrw8).

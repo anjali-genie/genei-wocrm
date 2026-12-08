@@ -17,6 +17,11 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  listOptedOutPhoneDigits,
+  OPTED_OUT_RECIPIENT_ERROR,
+  phoneDigits,
+} from '@/lib/policy/opt-out';
 
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -63,6 +68,8 @@ interface PlannedRecipient {
 
 export interface BroadcastPlan {
   broadcastId: string;
+  /** Owning account — used to skip contacts who replied STOP. */
+  accountId: string;
   templateName: string;
   templateLanguage: string;
   phoneNumberId: string;
@@ -239,6 +246,7 @@ export async function createBroadcast(
 
   return {
     broadcastId,
+    accountId,
     templateName,
     templateLanguage: resolvedTemplate.language,
     phoneNumberId: config.phone_number_id,
@@ -267,7 +275,20 @@ export async function deliverBroadcast(
   db: SupabaseClient,
   plan: BroadcastPlan
 ): Promise<void> {
+  // Policy gate: never send to a contact who replied STOP. Checked here,
+  // at send time, so a STOP that arrives after the broadcast was
+  // created (or before a resume) is still honoured.
+  const optedOut = await listOptedOutPhoneDigits(db, plan.accountId);
+
   for (const recipient of plan.planned) {
+    if (optedOut.size > 0 && optedOut.has(phoneDigits(recipient.phone))) {
+      await db
+        .from('broadcast_recipients')
+        .update({ status: 'failed', error_message: OPTED_OUT_RECIPIENT_ERROR })
+        .eq('id', recipient.recipientRowId);
+      continue;
+    }
+
     const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
     let lastError: string | null = null;

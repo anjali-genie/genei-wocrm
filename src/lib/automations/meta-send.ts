@@ -18,6 +18,7 @@ import {
 } from '@/lib/whatsapp/template-body'
 import { supabaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
+import { assertContactNotOptedOut } from '@/lib/policy/opt-out'
 
 const t = getT('LibErrors')
 
@@ -133,6 +134,8 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
   if (contactErr || !contact) {
     throw new Error(t('send.contactNotFound'))
   }
+  // Policy gate: never message a contact who replied STOP (migration 064).
+  await assertContactNotOptedOut(db, input.accountId, contact.id)
 
   // Same for the conversation the message lands in — see
   // conversation-scope.ts (GHSA-m4fx-g6pr-hrw8).

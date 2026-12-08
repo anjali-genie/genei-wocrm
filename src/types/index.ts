@@ -16,6 +16,10 @@ export interface Profile {
   full_name: string;
   email: string;
   avatar_url?: string;
+  /** Set when the contact replied STOP (migration 064). While set,
+   *  every outbound send to this contact is refused. */
+  opted_out_at?: string | null;
+  opted_out_source?: "keyword" | "manual" | null;
   /**
    * Legacy free-form role column from migration 001. Never read
    * by the app since 017_account_sharing.sql introduced the typed
@@ -119,6 +123,10 @@ export interface Contact {
   email?: string;
   company?: string;
   avatar_url?: string;
+  /** Set when the contact replied STOP (migration 064). While set,
+   *  every outbound send to this contact is refused. */
+  opted_out_at?: string | null;
+  opted_out_source?: "keyword" | "manual" | null;
   created_at: string;
   updated_at: string;
   /** Hydrated by queries that embed `contact_tags(tags(*))` (e.g. the

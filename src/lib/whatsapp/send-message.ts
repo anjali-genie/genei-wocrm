@@ -41,6 +41,7 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
+import { ContactOptedOutError } from '@/lib/policy/opt-out';
 import { applyPendingMessageStatuses } from '@/lib/whatsapp/message-status-sync';
 import type { MessageTemplate } from '@/types';
 import {
@@ -237,6 +238,16 @@ export async function sendMessageToConversation(
   }
 
   const contact = conversation.contact;
+
+  // Policy gate: a contact who replied STOP is not messaged (migration
+  // 064). `contacts(*)` above already carries the column once it exists.
+  if (contact?.opted_out_at) {
+    throw new SendMessageError(
+      'contact_opted_out',
+      new ContactOptedOutError().message,
+      403
+    );
+  }
 
   // A contact is addressable by phone number OR by business-scoped user
   // ID. Meta withholds the phone number for a customer who has adopted

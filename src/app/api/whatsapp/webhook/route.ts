@@ -21,6 +21,11 @@ import {
 import { readCappedBody } from '@/lib/whatsapp/webhook-body'
 import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
+import {
+  classifyOptOutKeyword,
+  isContactOptedOut,
+  setContactOptOut,
+} from '@/lib/policy/opt-out'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import {
@@ -835,6 +840,37 @@ async function processMessage(
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
 
   // ============================================================
+  // Policy gate: STOP / START opt-out.
+  //
+  // A plain-text "STOP" marks the contact opted out; "START" clears it.
+  // The message itself is already saved above, so agents still see it
+  // in the inbox. While a contact is opted out, no bot (flow,
+  // automation, AI) reacts to their messages — the send paths would
+  // refuse anyway, this just avoids noisy failed attempts. If the
+  // opt-out state can't be read we fail closed (treat as opted out).
+  // ============================================================
+  const optOutKeyword =
+    message.type === 'text' ? classifyOptOutKeyword(message.text?.body) : null
+  if (optOutKeyword) {
+    await setContactOptOut(
+      supabaseAdmin(),
+      accountId,
+      contactRecord.id,
+      optOutKeyword === 'stop',
+      'keyword'
+    )
+  }
+  const botsSuppressed =
+    optOutKeyword === 'stop' ||
+    (optOutKeyword !== 'start' &&
+      (await isContactOptedOut(supabaseAdmin(), accountId, contactRecord.id).catch(
+        (err) => {
+          console.error('[opt-out] state check failed, suppressing bots:', err)
+          return true
+        }
+      )))
+
+  // ============================================================
   // Flow runner dispatch.
   //
   // If the runner consumes the message (it either advanced an active
@@ -853,7 +889,9 @@ async function processMessage(
   // no active flows take the runner's early-exit "no_match" path
   // basically for free (one indexed SELECT for the active run).
   // ============================================================
-  const flowResult = await dispatchInboundToFlows({
+  const flowResult = botsSuppressed
+    ? { consumed: false }
+    : await dispatchInboundToFlows({
     accountId,
     userId: configOwnerUserId,
     contactId: contactRecord.id,
@@ -890,7 +928,7 @@ async function processMessage(
   // BEFORE the trigger dispatch so the message that parks a run can
   // never also resume it. Flows still win: only checked if no flow
   // consumed the message. Never throws.
-  const automationConsumed = flowConsumed
+  const automationConsumed = flowConsumed || botsSuppressed
     ? false
     : await resumeAwaitingReply({
         accountId,
@@ -901,7 +939,7 @@ async function processMessage(
           interactive_reply_id: interactiveReplyId ?? undefined,
         },
       })
-  const contentConsumed = flowConsumed || automationConsumed
+  const contentConsumed = flowConsumed || automationConsumed || botsSuppressed
 
   const automationTriggers: (
     | 'new_contact_created'
@@ -938,7 +976,7 @@ async function processMessage(
   // logging zero steps. `runAutomationsForTrigger` owns its own try/catch
   // and never throws; the `.catch` is belt-and-braces so one trigger
   // type's failure can't skip the rest of the loop.
-  for (const triggerType of automationTriggers) {
+  for (const triggerType of botsSuppressed ? [] : automationTriggers) {
     await runAutomationsForTrigger({
       accountId,
       triggerType,
