@@ -2281,7 +2281,9 @@
     "creating": "Criando conta...",
     "submit": "Criar conta",
     "haveAccount": "Já tem uma conta?",
-    "signIn": "Entrar"
+    "signIn": "Entrar",
+    "signupClosed": "O cadastro é apenas por convite. Peça ao seu administrador um link de convite.",
+    "inviteInvalid": "Este link de convite é inválido, expirou ou já foi usado. Peça um novo ao seu administrador."
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Verifique seu e-mail",

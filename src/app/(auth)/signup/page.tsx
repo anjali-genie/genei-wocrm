@@ -83,13 +83,22 @@ function SignupPageInner() {
       options: {
         data: {
           full_name: fullName,
+          // The database only lets invited people sign up (migration
+          // 062). It checks this token and strips it from the record.
+          ...(inviteToken ? { invite_token: inviteToken } : {}),
         },
         emailRedirectTo,
       },
     });
 
     if (error) {
-      setError(error.message);
+      // A sign-up the database refuses surfaces from Supabase Auth as
+      // a generic "Database error saving new user"; say why instead.
+      setError(
+        /database error saving new user/i.test(error.message)
+          ? t(inviteToken ? "inviteInvalid" : "signupClosed")
+          : error.message,
+      );
       setLoading(false);
       return;
     }
