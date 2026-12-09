@@ -278,7 +278,18 @@ export default function BroadcastsPage() {
                       </span>
                     </TableCell>
                     <TableCell className="hidden text-muted-foreground sm:table-cell">
-                      {new Date(broadcast.created_at).toLocaleDateString()}
+                      {broadcast.status === 'scheduled' && broadcast.scheduled_at ? (
+                        <span className="text-blue-400">
+                          {t('scheduledFor', {
+                            when: new Date(broadcast.scheduled_at).toLocaleString([], {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            }),
+                          })}
+                        </span>
+                      ) : (
+                        new Date(broadcast.created_at).toLocaleDateString()
+                      )}
                     </TableCell>
                   </TableRow>
                 );

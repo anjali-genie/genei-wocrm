@@ -900,7 +900,8 @@
       },
       "errorLoad": "Error al cargar las difusiones",
       "broadcastInProgress": "Difusión en curso",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "scheduledFor": "Programada · {when}"
     },
     "status": {
       "draft": "Borrador",
@@ -962,7 +963,13 @@
       "toastResumeStartedCapped": "Enviando a {count} destinatarios en segundo plano. Otros {remaining} necesitarán otra ejecución.",
       "toastResumeFailed": "No se pudo reanudar: {error}",
       "unknownError": "Error desconocido",
-      "unknownContact": "Desconocido"
+      "unknownContact": "Desconocido",
+      "cancelSchedule": "Cancelar programación",
+      "cancelSchedulePrompt": "¿Cancelar y eliminar esta difusión programada?",
+      "scheduledTitle": "Programada para el {when}",
+      "scheduledTitleNoTime": "Programada",
+      "scheduledHint": "{count, number} {count, plural, =1 {contacto la recibirá} other {contactos la recibirán}} automáticamente. Se omiten los contactos que respondan STOP antes.",
+      "sendNowInstead": "Enviar ahora"
     },
     "new": {
       "title": "Nueva difusión",
@@ -980,7 +987,8 @@
       "toastDraftSaved": "Borrador guardado",
       "broadcastFailed": "Falló la difusión",
       "toastSendTakenOver": "Otro envío tomó el control de esta difusión, así que esta pestaña dejó de enviar. Abre la difusión para seguir su progreso.",
-      "toastSendInterrupted": "El envío se detuvo porque se perdió la conexión con el servidor. Abre la difusión y usa Reanudar envío para enviar a los destinatarios restantes. El botón aparece en un máximo de 5 minutos."
+      "toastSendInterrupted": "El envío se detuvo porque se perdió la conexión con el servidor. Abre la difusión y usa Reanudar envío para enviar a los destinatarios restantes. El botón aparece en un máximo de 5 minutos.",
+      "toastScheduled": "Difusión programada para {when}"
     },
     "wizard": {
       "next": "Siguiente",
@@ -1092,7 +1100,16 @@
         "estimatedReach": "Alcance estimado",
         "language": "Idioma",
         "confirmTitle": "Confirmar difusión",
-        "confirmDesc": "Estás a punto de enviar esta difusión a <b>{count, number}</b> {count, plural, =1 {contacto} other {contactos}} con la plantilla <b>{template}</b>. Esta acción no se puede deshacer."
+        "confirmDesc": "Estás a punto de enviar esta difusión a <b>{count, number}</b> {count, plural, =1 {contacto} other {contactos}} con la plantilla <b>{template}</b>. Esta acción no se puede deshacer.",
+        "whenLabel": "¿Cuándo debe enviarse?",
+        "scheduleLater": "Programar para después",
+        "pickTime": "Elige fecha y hora (tu hora local).",
+        "scheduleTooSoon": "Elige una hora al menos 5 minutos a partir de ahora.",
+        "scheduleTooFar": "Puedes programar hasta 30 días antes.",
+        "scheduleHint": "Se enviará automáticamente el {when}. Puedes cerrar esta página.",
+        "scheduleButton": "Programar difusión",
+        "confirmScheduleTitle": "¿Programar esta difusión?",
+        "confirmScheduleDesc": "<b>{count, number}</b> {count, plural, =1 {contacto recibirá} other {contactos recibirán}} la plantilla <b>{template}</b> el <b>{when}</b>. Se omiten los contactos que respondan STOP antes."
       }
     },
     "sending": {
@@ -1107,7 +1124,8 @@
       "fetchRecipientsFailed": "No se pudieron obtener los destinatarios de la difusión",
       "apiRequestFailed": "Falló la solicitud a la API de difusión",
       "noPhoneOnContact": "El contacto no tiene número de teléfono",
-      "unknownError": "Error desconocido"
+      "unknownError": "Error desconocido",
+      "scheduleBroadcastFailed": "No se pudo programar la difusión: {error}"
     }
   },
   "Automations": {

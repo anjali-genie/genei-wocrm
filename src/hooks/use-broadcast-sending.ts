@@ -51,6 +51,13 @@ interface BroadcastPayload {
    * falls back to the template's stored URL only when this is empty.
    */
   headerMediaUrl?: string;
+  /**
+   * Send later instead of now. The broadcast and every recipient row are
+   * saved immediately as 'scheduled'; the server's scheduler
+   * (GET /api/broadcasts/cron) delivers them once this time has passed,
+   * so the browser tab can be closed.
+   */
+  scheduledAt?: Date;
 }
 
 export type BroadcastSendInterruption = 'lease_lost' | 'lease_error';
@@ -58,6 +65,8 @@ export type BroadcastSendInterruption = 'lease_lost' | 'lease_error';
 export interface BroadcastSendOutcome {
   broadcastId: string;
   interruption: BroadcastSendInterruption | null;
+  /** True when the broadcast was saved for later rather than sent. */
+  scheduled?: boolean;
 }
 
 interface UseBroadcastSendingReturn {
@@ -329,6 +338,11 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       }
 
       // ── Step 2: Create broadcast row ──────────────────────────────
+      // A scheduled broadcast starts as 'draft' and only becomes
+      // 'scheduled' once all its recipient rows exist, so the server's
+      // scheduler can never pick up a half-built one.
+      const scheduledAt = payload.scheduledAt;
+      const scheduledHeaderMediaUrl = payload.headerMediaUrl?.trim();
       setProgress(10);
       const { data: broadcast, error: broadcastError } = await supabase
         .from('broadcasts')
@@ -345,7 +359,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             customField: payload.audience.customField,
             excludeTagIds: payload.audience.excludeTagIds,
           },
-          status: 'sending',
+          status: scheduledAt ? 'draft' : 'sending',
           total_recipients: contacts.length,
           sent_count: 0,
           delivered_count: 0,
@@ -420,6 +434,28 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             }),
           );
         }
+      }
+
+      // ── Scheduled: hand over to the server and stop here ──────────
+      if (scheduledAt) {
+        const { error: scheduleError } = await supabase
+          .from('broadcasts')
+          .update({
+            status: 'scheduled',
+            scheduled_at: scheduledAt.toISOString(),
+            ...(scheduledHeaderMediaUrl
+              ? { header_media_url: scheduledHeaderMediaUrl }
+              : {}),
+          })
+          .eq('id', broadcast.id);
+        if (scheduleError) {
+          await supabase.from('broadcasts').delete().eq('id', broadcast.id);
+          throw new Error(
+            t('scheduleBroadcastFailed', { error: scheduleError.message }),
+          );
+        }
+        setProgress(100);
+        return { broadcastId: broadcast.id, interruption: null, scheduled: true };
       }
 
       // ── Step 4: Fetch recipients back (joined contact) ────────────
