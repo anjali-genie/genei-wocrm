@@ -24,8 +24,11 @@ import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import {
   classifyOptOutKeyword,
   isContactOptedOut,
+  OPT_IN_CONFIRMATION_TEXT,
+  OPT_OUT_CONFIRMATION_TEXT,
   setContactOptOut,
 } from '@/lib/policy/opt-out'
+import { engineSendText } from '@/lib/flows/meta-send'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import {
@@ -840,55 +843,46 @@ async function processMessage(
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
 
   // ============================================================
-  // Policy gate: STOP / START opt-out.
+  // Policy gate: STOP / START opt-out (works like WATI).
   //
-  // A plain-text "STOP" marks the contact opted out; "START" clears it.
-  // The message itself is already saved above, so agents still see it
-  // in the inbox. While a contact is opted out, no bot (flow,
-  // automation, AI) reacts to their messages — the send paths would
-  // refuse anyway, this just avoids noisy failed attempts. If the
-  // opt-out state can't be read we fail closed (treat as opted out).
+  // "STOP" → one confirmation message, then the contact is opted out:
+  //          no broadcasts, and nothing else either until they write to
+  //          us again (see src/lib/policy/opt-out.ts).
+  // "START" → opted back in, with a confirmation message.
+  // The STOP/START message itself never triggers bots. Any other message
+  // — even from an opted-out contact — is handled normally: the customer
+  // started the conversation, so bots and agents may answer it.
   // ============================================================
   const optOutKeyword =
     message.type === 'text' ? classifyOptOutKeyword(message.text?.body) : null
-  if (optOutKeyword) {
-    await setContactOptOut(
+  const sendOptOutNotice = async (text: string) => {
+    try {
+      await engineSendText({
+        accountId,
+        userId: configOwnerUserId,
+        conversationId: conversation.id,
+        contactId: contactRecord.id,
+        text,
+      })
+    } catch (err) {
+      console.error('[opt-out] confirmation message failed:', err)
+    }
+  }
+  if (optOutKeyword === 'stop') {
+    // Confirm first: once opted out, the send gate would refuse it.
+    await sendOptOutNotice(OPT_OUT_CONFIRMATION_TEXT)
+    await setContactOptOut(supabaseAdmin(), accountId, contactRecord.id, true, 'keyword')
+  } else if (optOutKeyword === 'start') {
+    const wasOptedOut = await isContactOptedOut(
       supabaseAdmin(),
       accountId,
-      contactRecord.id,
-      optOutKeyword === 'stop',
-      'keyword'
-    )
+      contactRecord.id
+    ).catch(() => true)
+    await setContactOptOut(supabaseAdmin(), accountId, contactRecord.id, false, 'keyword')
+    if (wasOptedOut) await sendOptOutNotice(OPT_IN_CONFIRMATION_TEXT)
   }
-  const botsSuppressed =
-    optOutKeyword === 'stop' ||
-    (optOutKeyword !== 'start' &&
-      (await isContactOptedOut(supabaseAdmin(), accountId, contactRecord.id).catch(
-        (err) => {
-          console.error('[opt-out] state check failed, suppressing bots:', err)
-          return true
-        }
-      )))
+  const botsSuppressed = optOutKeyword !== null
 
-  // ============================================================
-  // Flow runner dispatch.
-  //
-  // If the runner consumes the message (it either advanced an active
-  // run or started a new one), we suppress the `new_message_received`
-  // + `keyword_match` automation triggers for this inbound. Customer
-  // is navigating the bot menu, not sending a fresh trigger word
-  // that should fork into automations.
-  //
-  // The relationship-level triggers (`new_contact_created`,
-  // `first_inbound_message`) still fire even when consumed — those
-  // are about WHO is messaging, not what they said.
-  //
-  // Awaited (not fire-and-forget) because we need the `consumed`
-  // result before deciding whether to dispatch automations. The
-  // runner has its own try/catch and never throws. Accounts with
-  // no active flows take the runner's early-exit "no_match" path
-  // basically for free (one indexed SELECT for the active run).
-  // ============================================================
   const flowResult = botsSuppressed
     ? { consumed: false }
     : await dispatchInboundToFlows({

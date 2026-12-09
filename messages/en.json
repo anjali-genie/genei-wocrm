@@ -397,8 +397,9 @@
     "composer": {
       "draftHint": "Tap the ✨ to draft a reply with AI — you can edit it before sending",
       "sessionExpiredHint": "24-hour session expired. Use a template to re-engage.",
-      "optedOutHint": "This contact replied STOP, so WhatsApp messages to them are blocked. They can send START to opt back in.",
-      "optedOutPlaceholder": "Contact opted out (replied STOP)",
+      "optedOutHint": "This contact replied STOP. You can message them again when they write to you, or after they send START.",
+      "optedOutPlaceholder": "Unsubscribed (STOP)",
+      "unsubscribedReplyHint": "This contact unsubscribed (STOP), so broadcasts skip them. You can still reply because they wrote to you.",
       "templates": "Templates",
       "readOnlyPlaceholder": "Read-only — viewers can browse but not reply",
       "sessionExpiredPlaceholder": "Session expired - use a template",

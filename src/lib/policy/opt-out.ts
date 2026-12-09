@@ -3,10 +3,16 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 /**
  * Opt-out policy (migration 064) — the first check of the policy gate.
  *
- * A customer who replies STOP is opted out: every outbound path
- * (agent replies, public API, automations, flows, AI auto-reply,
- * broadcasts) calls `assertContactNotOptedOut` before talking to Meta,
- * and refuses. Replying START opts them back in.
+ * Works the way WATI and similar platforms do:
+ *
+ *  - A customer who replies STOP gets one confirmation message and is
+ *    opted out. Replying START opts them back in (also confirmed).
+ *  - Broadcasts NEVER go to an opted-out contact.
+ *  - Everything else (agent replies, templates, automations, flows, AI)
+ *    is blocked too — UNLESS the customer has written to us again after
+ *    their STOP and that message is under 24 hours old. A customer who
+ *    starts a conversation wants an answer; STOP means "no promotions",
+ *    not "ignore me".
  */
 
 // Matched against the WHOLE message (after trimming, lower-casing and
@@ -37,10 +43,37 @@ export function classifyOptOutKeyword(text: string | null | undefined): OptOutKe
   return null
 }
 
+export const OPT_OUT_CONFIRMATION_TEXT =
+  "You've been unsubscribed and won't receive promotional messages from us. Reply START anytime to subscribe again."
+export const OPT_IN_CONFIRMATION_TEXT =
+  "You're subscribed again and will receive updates from us. Reply STOP anytime to unsubscribe."
+
+const WINDOW_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Pure rule: may we message an opted-out contact right now? Only when
+ * their latest inbound message came AFTER the opt-out and is still
+ * inside WhatsApp's 24-hour customer-service window.
+ */
+export function optOutAllowsSend(
+  optedOutAt: string | null | undefined,
+  lastInboundAt: string | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!optedOutAt) return true
+  if (!lastInboundAt) return false
+  const inbound = new Date(lastInboundAt).getTime()
+  const optedOut = new Date(optedOutAt).getTime()
+  if (Number.isNaN(inbound) || Number.isNaN(optedOut)) return false
+  return inbound > optedOut && now - inbound < WINDOW_MS
+}
+
 export class ContactOptedOutError extends Error {
   readonly code = 'contact_opted_out'
   constructor() {
-    super('This contact replied STOP, so they can’t be messaged until they reply START.')
+    super(
+      'This contact replied STOP. You can message them again only after they write to you (within 24 hours) or reply START.',
+    )
     this.name = 'ContactOptedOutError'
   }
 }
@@ -74,13 +107,42 @@ export async function isContactOptedOut(
   return Boolean((data as { opted_out_at?: string | null } | null)?.opted_out_at)
 }
 
-/** Throws `ContactOptedOutError` when the contact must not be messaged. */
-export async function assertContactNotOptedOut(
+/**
+ * Throws `ContactOptedOutError` when a one-to-one message (agent, API,
+ * automation, flow, AI) must not go to this contact — see
+ * `optOutAllowsSend`. Fails closed on database errors.
+ */
+export async function assertOptOutAllowsSend(
   db: SupabaseClient,
   accountId: string,
   contactId: string,
 ): Promise<void> {
-  if (await isContactOptedOut(db, accountId, contactId)) {
+  const { data, error } = await db
+    .from('contacts')
+    .select('opted_out_at')
+    .eq('id', contactId)
+    .eq('account_id', accountId)
+    .maybeSingle()
+  if (error) {
+    if (isMissingColumn(error)) return
+    throw new Error(`opt-out check failed: ${error.message ?? 'unknown error'}`)
+  }
+  const optedOutAt = (data as { opted_out_at?: string | null } | null)?.opted_out_at
+  if (!optedOutAt) return
+
+  const { data: conv, error: convError } = await db
+    .from('conversations')
+    .select('last_inbound_at')
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .order('last_inbound_at', { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle()
+  if (convError) {
+    throw new Error(`opt-out check failed: ${convError.message ?? 'unknown error'}`)
+  }
+  const lastInboundAt = (conv as { last_inbound_at?: string | null } | null)?.last_inbound_at
+  if (!optOutAllowsSend(optedOutAt, lastInboundAt)) {
     throw new ContactOptedOutError()
   }
 }

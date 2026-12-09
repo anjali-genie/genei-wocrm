@@ -1,5 +1,6 @@
 "use client";
 
+import { optOutAllowsSend } from "@/lib/policy/opt-out";
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -290,6 +291,18 @@ export function MessageThread({
       cancelled = true;
     };
   }, [profilesVersion]);
+
+  // STOP opt-out (migration 064): sending is blocked unless the customer
+  // wrote to us again after their STOP, within the last 24 hours. Same
+  // rule the server enforces in src/lib/policy/opt-out.ts.
+  const optOutBlocksSend = useMemo(() => {
+    const optedOutAt = conversation?.contact?.opted_out_at;
+    if (!optedOutAt) return false;
+    const lastCustomerMsg = [...messages]
+      .reverse()
+      .find((m) => m.sender_type === "customer");
+    return !optOutAllowsSend(optedOutAt, lastCustomerMsg?.created_at);
+  }, [conversation?.contact?.opted_out_at, messages]);
 
   // 24-hour session timer
   const sessionInfo = useMemo(() => {
@@ -1300,7 +1313,8 @@ export function MessageThread({
       <MessageComposer
         conversationId={conversation.id}
         sessionExpired={sessionInfo.expired}
-        optedOut={Boolean(conversation.contact?.opted_out_at)}
+        optedOut={optOutBlocksSend}
+        unsubscribed={Boolean(conversation.contact?.opted_out_at)}
         onSend={handleSend}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}
