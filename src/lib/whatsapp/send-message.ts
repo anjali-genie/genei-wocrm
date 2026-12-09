@@ -41,7 +41,7 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
-import { ContactOptedOutError } from '@/lib/policy/opt-out';
+import { ContactOptedOutError, optOutAllowsSend } from '@/lib/policy/opt-out';
 import { applyPendingMessageStatuses } from '@/lib/whatsapp/message-status-sync';
 import type { MessageTemplate } from '@/types';
 import {
@@ -239,9 +239,13 @@ export async function sendMessageToConversation(
 
   const contact = conversation.contact;
 
-  // Policy gate: a contact who replied STOP is not messaged (migration
-  // 064). `contacts(*)` above already carries the column once it exists.
-  if (contact?.opted_out_at) {
+  // Policy gate (migration 064): a contact who replied STOP is messaged
+  // only if they wrote to us again within the last 24 hours. `*` and
+  // `contacts(*)` above already carry both columns.
+  if (
+    contact?.opted_out_at &&
+    !optOutAllowsSend(contact.opted_out_at, conversation.last_inbound_at)
+  ) {
     throw new SendMessageError(
       'contact_opted_out',
       new ContactOptedOutError().message,

@@ -397,8 +397,9 @@
     "composer": {
       "draftHint": "Toca ✨ para redactar una respuesta con IA; puedes editarla antes de enviarla",
       "sessionExpiredHint": "La sesión de 24 horas expiró. Usa una plantilla para retomar el contacto.",
-      "optedOutHint": "Este contacto respondió STOP, así que los mensajes de WhatsApp están bloqueados. Puede enviar START para volver a suscribirse.",
-      "optedOutPlaceholder": "Contacto dado de baja (respondió STOP)",
+      "optedOutHint": "Este contacto respondió STOP. Podrás escribirle de nuevo cuando te escriba o envíe START.",
+      "optedOutPlaceholder": "Dado de baja (STOP)",
+      "unsubscribedReplyHint": "Este contacto se dio de baja (STOP), así que no recibe difusiones. Puedes responder porque te escribió.",
       "templates": "Plantillas",
       "readOnlyPlaceholder": "Solo lectura: los observadores pueden navegar, pero no responder",
       "sessionExpiredPlaceholder": "Sesión expirada - usa una plantilla",

@@ -1,30 +1,36 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  assertContactNotOptedOut,
+  assertOptOutAllowsSend,
   classifyOptOutKeyword,
   ContactOptedOutError,
   isContactOptedOut,
   listOptedOutPhoneDigits,
+  optOutAllowsSend,
   phoneDigits,
   setContactOptOut,
 } from './opt-out'
 
 type Result = { data?: unknown; error?: { code?: string; message?: string } | null }
 
-/** Chainable fake of the Supabase query builder that resolves to `result`. */
-function fakeDb(result: Result) {
+/**
+ * Chainable fake of the Supabase query builder. Resolves to `result`,
+ * or — given an array — to the next entry on each query.
+ */
+function fakeDb(result: Result | Result[]) {
+  const queue = Array.isArray(result) ? [...result] : null
+  const next = () => (queue ? (queue.shift() ?? {}) : result)
   const calls: { method: string; args: unknown[] }[] = []
   const builder: Record<string, unknown> = {}
-  for (const m of ['from', 'select', 'eq', 'not', 'update', 'in']) {
+  for (const m of ['from', 'select', 'eq', 'not', 'update', 'in', 'order', 'limit']) {
     builder[m] = (...args: unknown[]) => {
       calls.push({ method: m, args })
       return builder
     }
   }
-  builder.maybeSingle = () => Promise.resolve({ data: null, error: null, ...result })
+  builder.maybeSingle = () => Promise.resolve({ data: null, error: null, ...next() })
   builder.then = (resolve: (v: unknown) => unknown) =>
-    Promise.resolve({ data: null, error: null, ...result }).then(resolve)
+    Promise.resolve({ data: null, error: null, ...next() }).then(resolve)
   return { db: builder as unknown as SupabaseClient, calls }
 }
 
@@ -42,15 +48,61 @@ describe('classifyOptOutKeyword', () => {
   )
 })
 
-describe('isContactOptedOut / assertContactNotOptedOut', () => {
+describe('optOutAllowsSend', () => {
+  const now = new Date('2026-12-09T12:00:00Z').getTime()
+  const stop = '2026-12-09T10:00:00Z'
+  it('allows anyone who never opted out', () =>
+    expect(optOutAllowsSend(null, null, now)).toBe(true))
+  it('blocks when the customer has not written since STOP', () => {
+    expect(optOutAllowsSend(stop, '2026-12-09T09:59:00Z', now)).toBe(false)
+    expect(optOutAllowsSend(stop, null, now)).toBe(false)
+  })
+  it('allows a reply when the customer wrote again after STOP, within 24h', () =>
+    expect(optOutAllowsSend(stop, '2026-12-09T11:00:00Z', now)).toBe(true))
+  it('blocks again once that message is 24h old', () =>
+    expect(
+      optOutAllowsSend(stop, '2026-12-09T11:00:00Z', now + 24 * 60 * 60 * 1000),
+    ).toBe(false))
+})
+
+describe('isContactOptedOut / assertOptOutAllowsSend', () => {
   it('is true when opted_out_at is set', async () => {
     const { db, calls } = fakeDb({ data: { opted_out_at: '2026-12-01T00:00:00Z' } })
     await expect(isContactOptedOut(db, 'acc', 'c1')).resolves.toBe(true)
     // Scoped to the account, not just the contact id.
     expect(calls).toContainEqual({ method: 'eq', args: ['account_id', 'acc'] })
-    await expect(assertContactNotOptedOut(db, 'acc', 'c1')).rejects.toBeInstanceOf(
+  })
+
+  it('refuses an opted-out contact who has not written since', async () => {
+    const { db } = fakeDb([
+      { data: { opted_out_at: '2026-12-01T00:00:00Z' } },
+      { data: { last_inbound_at: '2026-11-30T00:00:00Z' } },
+    ])
+    await expect(assertOptOutAllowsSend(db, 'acc', 'c1')).rejects.toBeInstanceOf(
       ContactOptedOutError,
     )
+  })
+
+  it('allows an opted-out contact who just wrote to us', async () => {
+    const { db } = fakeDb([
+      { data: { opted_out_at: new Date(Date.now() - 60_000).toISOString() } },
+      { data: { last_inbound_at: new Date().toISOString() } },
+    ])
+    await expect(assertOptOutAllowsSend(db, 'acc', 'c1')).resolves.toBeUndefined()
+  })
+
+  it('allows a contact who never opted out without a second query', async () => {
+    const { db, calls } = fakeDb([{ data: { opted_out_at: null } }])
+    await expect(assertOptOutAllowsSend(db, 'acc', 'c1')).resolves.toBeUndefined()
+    expect(calls.filter((c) => c.method === 'from')).toHaveLength(1)
+  })
+
+  it('fails closed when the conversation lookup errors', async () => {
+    const { db } = fakeDb([
+      { data: { opted_out_at: '2026-12-01T00:00:00Z' } },
+      { error: { code: '500', message: 'boom' } },
+    ])
+    await expect(assertOptOutAllowsSend(db, 'acc', 'c1')).rejects.toThrow(/opt-out check failed/)
   })
 
   it('is false when not opted out or the contact is unknown', async () => {

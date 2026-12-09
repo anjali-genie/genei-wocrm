@@ -112,8 +112,10 @@ interface MediaDraft {
 interface MessageComposerProps {
   conversationId: string;
   sessionExpired: boolean;
-  /** Contact replied STOP — every send is refused until they send START. */
+  /** Contact replied STOP and hasn't written since — every send is refused. */
   optedOut?: boolean;
+  /** Contact replied STOP at some point (broadcasts skip them). */
+  unsubscribed?: boolean;
   onSend: (text: string, replyToId?: string) => void;
   onSendMedia: (payload: SendMediaPayload) => void;
   onSendInteractive: (payload: InteractiveMessagePayload, replyToId?: string) => void;
@@ -137,6 +139,7 @@ export function MessageComposer({
   conversationId,
   sessionExpired: windowExpired,
   optedOut = false,
+  unsubscribed = false,
   onSend,
   onSendMedia,
   onSendInteractive,
@@ -572,6 +575,11 @@ export function MessageComposer({
       {optedOut && (
         <div className="mb-2 rounded-lg bg-red-500/10 px-3 py-2">
           <p className="text-xs text-red-400">{t("optedOutHint")}</p>
+        </div>
+      )}
+      {!optedOut && unsubscribed && (
+        <div className="mb-2 rounded-lg bg-sky-500/10 px-3 py-2">
+          <p className="text-xs text-sky-400">{t("unsubscribedReplyHint")}</p>
         </div>
       )}
       {!optedOut && sessionExpired && (
