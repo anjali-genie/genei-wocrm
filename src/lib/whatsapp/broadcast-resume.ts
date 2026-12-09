@@ -270,6 +270,18 @@ export async function planBroadcastResume(
     rejected: 0,
   };
 
+  // Header media saved with a scheduled broadcast (migration 065). Read
+  // separately and best-effort, so a database without that column yet
+  // still resumes exactly as before.
+  const { data: media } = await db
+    .from('broadcasts')
+    .select('header_media_url')
+    .eq('id', broadcastId)
+    .maybeSingle();
+  const headerMediaUrl = (media as { header_media_url?: string | null } | null)
+    ?.header_media_url;
+  if (headerMediaUrl) plan.headerMediaUrl = headerMediaUrl;
+
   return { plan, remaining, unsendable: unsendable.length };
 }
 

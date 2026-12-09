@@ -15,7 +15,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { ArrowLeft, Send, Loader2, Users, Save } from 'lucide-react';
+import { ArrowLeft, Send, Loader2, Users, Save, CalendarClock } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 interface Step4Props {
@@ -24,6 +24,8 @@ interface Step4Props {
   template: MessageTemplate;
   audience: AudienceConfig;
   onSend: () => void;
+  /** Save the broadcast to be sent by the server at `when`. */
+  onSchedule?: (when: Date) => void;
   onSaveDraft?: () => void;
   onBack: () => void;
   isProcessing: boolean;
@@ -36,6 +38,7 @@ export function Step4ScheduleSend({
   template,
   audience,
   onSend,
+  onSchedule,
   onSaveDraft,
   onBack,
   isProcessing,
@@ -45,6 +48,12 @@ export function Step4ScheduleSend({
   const [showConfirm, setShowConfirm] = useState(false);
   const [estimatedReach, setEstimatedReach] = useState<number>(0);
   const [loadingReach, setLoadingReach] = useState(true);
+  const [mode, setMode] = useState<'now' | 'later'>('now');
+  // `datetime-local` value in the browser's own time zone.
+  const [scheduleValue, setScheduleValue] = useState('');
+  const scheduleError = mode === 'later' ? validateSchedule(scheduleValue) : null;
+  const scheduledDate = mode === 'later' && !scheduleError ? new Date(scheduleValue) : null;
+  const canSubmit = !!name.trim() && !isProcessing && (mode === 'now' || !!scheduledDate);
 
   useEffect(() => {
     async function calculateReach() {
@@ -122,6 +131,50 @@ export function Step4ScheduleSend({
         </div>
       </div>
 
+      {/* When to send */}
+      {onSchedule && (
+        <div className="space-y-3">
+          <p className="text-sm font-medium text-foreground">{t('scheduleSend.whenLabel')}</p>
+          <div className="grid grid-cols-2 gap-2">
+            {(['now', 'later'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                disabled={isProcessing}
+                className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm transition-colors ${
+                  mode === m
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-border text-muted-foreground hover:bg-muted'
+                }`}
+              >
+                {m === 'now' ? <Send className="h-4 w-4" /> : <CalendarClock className="h-4 w-4" />}
+                {m === 'now' ? t('scheduleSend.sendNow') : t('scheduleSend.scheduleLater')}
+              </button>
+            ))}
+          </div>
+          {mode === 'later' && (
+            <div>
+              <Input
+                type="datetime-local"
+                value={scheduleValue}
+                min={toLocalInputValue(new Date(Date.now() + MIN_LEAD_MS))}
+                max={toLocalInputValue(new Date(Date.now() + MAX_AHEAD_MS))}
+                onChange={(e) => setScheduleValue(e.target.value)}
+                className="border-border bg-muted text-foreground"
+              />
+              <p className={`mt-1.5 text-xs ${scheduleError && scheduleValue ? 'text-red-400' : 'text-muted-foreground'}`}>
+                {scheduleError && scheduleValue
+                  ? t(`scheduleSend.${scheduleError}`)
+                  : scheduledDate
+                    ? t('scheduleSend.scheduleHint', { when: scheduledDate.toLocaleString() })
+                    : t('scheduleSend.pickTime')}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Processing overlay */}
       {isProcessing && (
         <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
@@ -169,25 +222,36 @@ export function Step4ScheduleSend({
           <DialogTrigger
             render={
               <Button
-                disabled={!name.trim() || isProcessing}
+                disabled={!canSubmit}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               />
             }
           >
-            <Send className="h-4 w-4" />
-            {t('scheduleSend.sendNow')}
+            {scheduledDate ? <CalendarClock className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+            {scheduledDate ? t('scheduleSend.scheduleButton') : t('scheduleSend.sendNow')}
           </DialogTrigger>
           <DialogContent className="border-border bg-popover sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="text-popover-foreground">{t('scheduleSend.confirmTitle')}</DialogTitle>
+              <DialogTitle className="text-popover-foreground">
+                {scheduledDate ? t('scheduleSend.confirmScheduleTitle') : t('scheduleSend.confirmTitle')}
+              </DialogTitle>
               <DialogDescription className="text-muted-foreground">
-                {t.rich('scheduleSend.confirmDesc', {
-                  count: estimatedReach,
-                  template: template.name,
-                  b: (chunks) => (
-                    <span className="font-medium text-popover-foreground">{chunks}</span>
-                  ),
-                })}
+                {scheduledDate
+                  ? t.rich('scheduleSend.confirmScheduleDesc', {
+                      count: estimatedReach,
+                      template: template.name,
+                      when: scheduledDate.toLocaleString(),
+                      b: (chunks) => (
+                        <span className="font-medium text-popover-foreground">{chunks}</span>
+                      ),
+                    })
+                  : t.rich('scheduleSend.confirmDesc', {
+                      count: estimatedReach,
+                      template: template.name,
+                      b: (chunks) => (
+                        <span className="font-medium text-popover-foreground">{chunks}</span>
+                      ),
+                    })}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -201,12 +265,13 @@ export function Step4ScheduleSend({
               <Button
                 onClick={() => {
                   setShowConfirm(false);
-                  onSend();
+                  if (scheduledDate && onSchedule) onSchedule(scheduledDate);
+                  else onSend();
                 }}
                 className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
-                <Send className="h-4 w-4" />
-                {t('scheduleSend.sendNow')}
+                {scheduledDate ? <CalendarClock className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+                {scheduledDate ? t('scheduleSend.scheduleButton') : t('scheduleSend.sendNow')}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -215,4 +280,28 @@ export function Step4ScheduleSend({
       </div>
     </div>
   );
+}
+
+/** Earliest allowed schedule: a little ahead, so the save can finish first. */
+const MIN_LEAD_MS = 5 * 60 * 1000;
+/** Furthest allowed schedule. */
+const MAX_AHEAD_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Date → `YYYY-MM-DDTHH:mm` in the browser's time zone (datetime-local). */
+function toLocalInputValue(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Returns the i18n key of the problem, or null when the time is usable. */
+export function validateSchedule(
+  value: string,
+  now: number = Date.now(),
+): 'pickTime' | 'scheduleTooSoon' | 'scheduleTooFar' | null {
+  if (!value) return 'pickTime';
+  const when = new Date(value).getTime();
+  if (Number.isNaN(when)) return 'pickTime';
+  if (when < now + MIN_LEAD_MS - 60_000) return 'scheduleTooSoon';
+  if (when > now + MAX_AHEAD_MS) return 'scheduleTooFar';
+  return null;
 }

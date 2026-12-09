@@ -20,22 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  ArrowLeft,
-  Loader2,
-  Users,
-  Send,
-  CheckCheck,
-  Eye,
-  AlertCircle,
-  MessageCircle,
-  Filter,
-  Download,
-  ChevronDown,
-  Trash2,
-  PlayCircle,
-  RotateCcw,
-} from 'lucide-react';
+import { ArrowLeft, Loader2, Users, Send, CheckCheck, Eye, AlertCircle, MessageCircle, Filter, Download, ChevronDown, Trash2, PlayCircle, RotateCcw, CalendarClock } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   getBroadcastStatus,
@@ -332,6 +317,7 @@ export default function BroadcastDetailPage() {
   // still pending and nothing left to move them. Name that state rather
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
+  const isScheduled = broadcast.status === 'scheduled';
 
   const funnelSteps: FunnelStep[] = [
     { label: t('stats.sent'), value: broadcast.sent_count, color: 'bg-primary' },
@@ -378,7 +364,9 @@ export default function BroadcastDetailPage() {
             funnel inconsistent. */}
         {confirmDelete ? (
           <div className="flex items-center gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-sm">
-            <span className="text-red-300">{t('deletePrompt')}</span>
+            <span className="text-red-300">
+              {isScheduled ? t('cancelSchedulePrompt') : t('deletePrompt')}
+            </span>
             <Button
               variant="outline"
               size="sm"
@@ -411,14 +399,51 @@ export default function BroadcastDetailPage() {
             className="border-red-500/30 bg-transparent text-red-400 hover:bg-red-500/10 disabled:opacity-40"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            {t('delete')}
+            {isScheduled ? t('cancelSchedule') : t('delete')}
           </Button>
         )}
       </div>
 
       {/* Resume / retry (issue #472). Only rendered when there is
           actually something outstanding. */}
-      {!deliveryInFlight && (pendingCount > 0 || retryableCount > 0) && (
+      {/* Scheduled (migration 065): the server sends it at scheduled_at.
+          "Send now" hands it to the same server-side sender today. */}
+      {isScheduled && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-500/20 bg-blue-500/5 p-4">
+          <div className="flex items-center gap-3 text-sm">
+            <CalendarClock className="h-5 w-5 text-blue-400" />
+            <div>
+              <p className="font-medium text-foreground">
+                {broadcast.scheduled_at
+                  ? t('scheduledTitle', {
+                      when: new Date(broadcast.scheduled_at).toLocaleString([], {
+                        dateStyle: 'full',
+                        timeStyle: 'short',
+                      }),
+                    })
+                  : t('scheduledTitleNoTime')}
+              </p>
+              <p className="mt-0.5 text-muted-foreground">
+                {t('scheduledHint', { count: pendingCount })}
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => handleResume('pending')}
+            disabled={resumingScope !== null || pendingCount === 0}
+          >
+            {resumingScope === 'pending' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Send className="h-3.5 w-3.5" />
+            )}
+            {t('sendNowInstead')}
+          </Button>
+        </div>
+      )}
+
+      {!isScheduled && !deliveryInFlight && (pendingCount > 0 || retryableCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
           <div className="text-sm">
             <p className="font-medium text-foreground">
