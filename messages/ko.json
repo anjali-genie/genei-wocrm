@@ -567,7 +567,7 @@
       "noteTitle": "AI 요약:",
       "saved": "요약을 메모로 저장했습니다",
       "failed": "요약을 만들지 못했습니다",
-      "notConfigured": "먼저 AI를 설정하세요 (설정 → AI 에이전트)"
+      "notConfigured": "먼저 AI를 설정하세요: 왼쪽 메뉴의 AI 에이전트에서 AI 키를 추가하세요."
     }
   },
   "Contacts": {

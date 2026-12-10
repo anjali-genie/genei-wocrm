@@ -391,6 +391,11 @@ export function MessageThread({
         contactId: contactIdForNotes,
         notes: [...(prev && prev.contactId === contactIdForNotes ? prev.notes : []), data as ThreadNote],
       }));
+      // Show the new note: it lands at the bottom of the chat.
+      requestAnimationFrame(() => {
+        const el = scrollRef.current;
+        if (el) el.scrollTop = el.scrollHeight;
+      });
       return true;
     },
     [contactIdForNotes, accountId, user?.id, t],
@@ -1316,7 +1321,7 @@ export function MessageThread({
                           note={item.note}
                           authorName={
                             item.note.user_id === user?.id
-                              ? t("me")
+                              ? t("you")
                               : (author?.full_name ?? t("teammate"))
                           }
                         />

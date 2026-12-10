@@ -567,7 +567,7 @@
       "noteTitle": "AI summary:",
       "saved": "Summary saved as a note",
       "failed": "Could not create a summary",
-      "notConfigured": "Set up AI first (Settings → AI Agents)"
+      "notConfigured": "Set up AI first: open AI Agents in the left menu and add your AI key."
     }
   },
   "Contacts": {

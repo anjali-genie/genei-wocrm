@@ -567,7 +567,7 @@
       "noteTitle": "Resumo com IA:",
       "saved": "Resumo salvo como nota",
       "failed": "Não foi possível criar o resumo",
-      "notConfigured": "Configure a IA primeiro (Configurações → Agentes de IA)"
+      "notConfigured": "Configure a IA primeiro: abra Agentes de IA no menu à esquerda e adicione sua chave."
     }
   },
   "Contacts": {
