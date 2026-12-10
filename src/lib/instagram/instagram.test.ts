@@ -189,6 +189,8 @@ describe('fillReplyText', () => {
   it('fills name and username', () => {
     expect(fillReplyText('Hi {name}, {username}', { name: 'Riya', username: 'riya.k' })).toBe('Hi Riya, @riya.k')
     expect(fillReplyText('Hi {name}', {})).toBe('Hi there')
+    expect(fillReplyText('Hi {first_name}!', { name: 'Priya Sharma' })).toBe('Hi Priya!')
+    expect(fillReplyText('Hi {first_name}!', { username: 'priya.s' })).toBe('Hi priya.s!')
   })
 })
 

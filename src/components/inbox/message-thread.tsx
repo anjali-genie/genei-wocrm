@@ -1318,6 +1318,8 @@ export function MessageThread({
       <MessageComposer
         conversationId={conversation.id}
         sessionExpired={sessionInfo.expired}
+        instagram={conversation.channel === "instagram"}
+        contactName={conversation.contact?.name ?? undefined}
         optedOut={optOutBlocksSend}
         unsubscribed={Boolean(conversation.contact?.opted_out_at)}
         onSend={handleSend}

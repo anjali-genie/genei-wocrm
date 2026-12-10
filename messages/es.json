@@ -440,7 +440,10 @@
         "document": "documento",
         "audio": "audio"
       },
-      "uploadFailed": "Falló la carga."
+      "uploadFailed": "Falló la carga.",
+      "igSessionExpiredHint": "Waiting for {name} to message you. Instagram lets you reply for 24 hours after their last message, so you can reply as soon as they write.",
+      "igTheCustomer": "the customer",
+      "igSessionExpiredPlaceholder": "Waiting for their message on Instagram"
     },
     "bubble": {
       "photo": "Foto",
@@ -2329,8 +2332,8 @@
         "keywordsPlaceholder": "price, details, interested",
         "keywordsHelp": "Separate with commas. Leave empty to reply to every comment.",
         "dmText": "DM message",
-        "dmPlaceholder": "Hi '{name}'! 🏡 Thanks for your interest. Here are the details…",
-        "variablesHelp": "Use '{name}' for the person's name and '{username}' for their @username. Instagram allows one auto-DM per comment.",
+        "dmPlaceholder": "Hi '{first_name}'! 🏡 Thanks for your interest. Here are the details…",
+        "variablesHelp": "Use '{first_name}' for their first name (e.g. Priya), '{name}' for the full name and '{username}' for their @username. Instagram allows one auto-DM per comment.",
         "publicReply": "Public reply under the comment (optional)",
         "publicReplyPlaceholder": "Sent you a DM 📩",
         "cancel": "Cancel",

@@ -324,7 +324,9 @@ export function matchCommentRule(
 /** Pure: fill {name} / {username} in a reply text. */
 export function fillReplyText(template: string, who: { name?: string | null; username?: string | null }): string {
   const name = who.name?.trim() || who.username?.trim() || 'there'
+  const firstName = who.name?.trim().split(/\s+/)[0] || name
   return template
+    .replace(/\{first_name\}/gi, firstName)
     .replace(/\{name\}/gi, name)
     .replace(/\{username\}/gi, who.username?.trim() ? `@${who.username.trim()}` : name)
 }
