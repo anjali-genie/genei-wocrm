@@ -2,6 +2,7 @@ import type { Conversation, ConversationStatus } from "@/types";
 
 export const INBOX_FILTERS = [
   "all",
+  "mine",
   "unread",
   "waiting",
   "unassigned",
@@ -42,10 +43,17 @@ export function applyInboxFilter(
   conversations: Conversation[],
   filter: InboxFilter,
   now: number,
+  /** The signed-in user's id, for "Assigned to me". */
+  currentUserId?: string | null,
 ): Conversation[] {
   switch (filter) {
     case "all":
       return conversations;
+    case "mine":
+      // Like WATI's "Assigned to me": my chats that are still being worked on.
+      return currentUserId
+        ? conversations.filter((c) => c.assigned_agent_id === currentUserId && c.status !== "closed")
+        : [];
     case "unread":
       return conversations.filter((c) => c.unread_count > 0);
     case "waiting":

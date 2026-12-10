@@ -68,6 +68,9 @@ import {
   withBusinessReaction,
 } from "@/lib/inbox/business-reaction";
 import { toast } from "sonner";
+import { mergeNotesIntoThread, type ThreadNote } from "@/lib/inbox/thread-notes";
+import { NoteBubble } from "./note-bubble";
+import { AiSummary } from "./ai-summary";
 import { Button } from "@/components/ui/button";
 import {
   confirmedSendUpdate,
@@ -137,8 +140,8 @@ function formatDateSeparator(dateStr: string, t: ReturnType<typeof useTranslatio
   return date.toLocaleDateString(locale, { month: "long", day: "numeric", year: "numeric" });
 }
 
-function groupMessagesByDate(messages: Message[]) {
-  const groups: { date: string; messages: Message[] }[] = [];
+function groupMessagesByDate<T extends { created_at: string }>(messages: T[]) {
+  const groups: { date: string; messages: T[] }[] = [];
   let currentDate = "";
 
   for (const msg of messages) {
@@ -193,7 +196,7 @@ export function MessageThread({
   const tTimer = useTranslations("Inbox.sessionTimer");
   const tQuote = useTranslations("Inbox.replyQuote");
 
-  const { user } = useAuth();
+  const { user, accountId } = useAuth();
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -347,6 +350,51 @@ export function MessageThread({
   const hasUnread = (conversation?.unread_count ?? 0) > 0;
   const hasOlderMessages =
     !!olderPages && olderPages.conversationId === conversationId && olderPages.hasOlder;
+
+  // ---- Private team notes (Reply / Note switch) ------------------------
+  // Stored as contact notes, so they also show in the contact panel.
+  const [notesState, setNotesState] = useState<{ contactId: string; notes: ThreadNote[] } | null>(null);
+  const contactIdForNotes = contact?.id ?? null;
+  const threadNotes = useMemo(
+    () => (notesState && notesState.contactId === contactIdForNotes ? notesState.notes : []),
+    [notesState, contactIdForNotes],
+  );
+  useEffect(() => {
+    if (!contactIdForNotes) return;
+    let cancelled = false;
+    void createClient()
+      .from("contact_notes")
+      .select("id, note_text, user_id, created_at")
+      .eq("contact_id", contactIdForNotes)
+      .order("created_at", { ascending: true })
+      .then(({ data }) => {
+        if (!cancelled) setNotesState({ contactId: contactIdForNotes, notes: (data ?? []) as ThreadNote[] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [contactIdForNotes, resyncToken]);
+
+  const handleAddNote = useCallback(
+    async (text: string): Promise<boolean> => {
+      if (!contactIdForNotes || !accountId || !user?.id) return false;
+      const { data, error } = await createClient()
+        .from("contact_notes")
+        .insert({ contact_id: contactIdForNotes, account_id: accountId, user_id: user.id, note_text: text })
+        .select("id, note_text, user_id, created_at")
+        .single();
+      if (error || !data) {
+        toast.error(t("noteFailed"));
+        return false;
+      }
+      setNotesState((prev) => ({
+        contactId: contactIdForNotes,
+        notes: [...(prev && prev.contactId === contactIdForNotes ? prev.notes : []), data as ThreadNote],
+      }));
+      return true;
+    },
+    [contactIdForNotes, accountId, user?.id, t],
+  );
 
   const mediaMessageId =
     openMedia && openMedia.conversationId === conversationId
@@ -1004,7 +1052,9 @@ export function MessageThread({
   }
 
   const displayName = contact.name || contactHandle(contact);
-  const messageGroups = groupMessagesByDate(messages);
+  const messageGroups = groupMessagesByDate(
+    mergeNotesIntoThread(messages, threadNotes, hasOlderMessages),
+  );
   const currentStatus = STATUS_OPTIONS.find(
     (s) => s.value === conversation.status
   );
@@ -1215,6 +1265,11 @@ export function MessageThread({
         </div>
       </div>
 
+      {/* WATI-style "Generate AI summary" for whoever picks the chat up. */}
+      {messages.length > 0 && (
+        <AiSummary conversationId={conversation.id} onSaveAsNote={handleAddNote} />
+      )}
+
       {/* Messages Area */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
         {loading ? (
@@ -1252,7 +1307,22 @@ export function MessageThread({
                 </div>
                 {/* Messages */}
                 <div className="space-y-2">
-                  {group.messages.map((msg) => {
+                  {group.messages.map((item) => {
+                    if (item.kind === "note") {
+                      const author = profiles.find((p) => p.user_id === item.note.user_id);
+                      return (
+                        <NoteBubble
+                          key={`note-${item.note.id}`}
+                          note={item.note}
+                          authorName={
+                            item.note.user_id === user?.id
+                              ? t("me")
+                              : (author?.full_name ?? t("teammate"))
+                          }
+                        />
+                      );
+                    }
+                    const msg = item.message;
                     const parent = msg.reply_to_message_id
                       ? messagesById.get(msg.reply_to_message_id)
                       : null;
@@ -1333,6 +1403,7 @@ export function MessageThread({
         onOpenTemplates={handleOpenTemplates}
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
+        onAddNote={handleAddNote}
       />
 
       <TemplatePicker

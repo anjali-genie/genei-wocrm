@@ -127,6 +127,8 @@ interface MessageComposerProps {
   onOpenTemplates: () => void;
   replyTo?: ReplyDraft | null;
   onClearReply?: () => void;
+  /** Save a private team note (Reply / Note switch). Resolves true on success. */
+  onAddNote?: (text: string) => Promise<boolean>;
 }
 
 function formatDuration(seconds: number): string {
@@ -153,6 +155,7 @@ export function MessageComposer({
   onOpenTemplates,
   replyTo,
   onClearReply,
+  onAddNote,
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
   // An opted-out contact blocks every input exactly like an expired
@@ -161,6 +164,11 @@ export function MessageComposer({
   const tGate = useTranslations("GatedButton");
 
   const [text, setText] = useState("");
+  // Reply / Note switch. A note is only for the team, so the 24h window
+  // and opt-out don't apply to it.
+  const [mode, setMode] = useState<"reply" | "note">("reply");
+  const [noteText, setNoteText] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
   const [sending, setSending] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -566,10 +574,79 @@ export function MessageComposer({
     setDraft((d) => (d ? { ...d, caption } : d));
   }, []);
 
+  const saveNote = async () => {
+    const trimmed = noteText.trim();
+    if (!trimmed || savingNote || !onAddNote) return;
+    setSavingNote(true);
+    try {
+      if (await onAddNote(trimmed)) setNoteText("");
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
   // ---- Render --------------------------------------------------------
+
+  const modeSwitch = onAddNote ? (
+    <div role="tablist" aria-label={t("replyOrNote")} className="mb-2 inline-flex rounded-md bg-muted p-0.5 text-xs">
+      {(["reply", "note"] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          role="tab"
+          aria-selected={mode === m}
+          onClick={() => setMode(m)}
+          className={cn(
+            "rounded px-3 py-1 font-medium transition-colors",
+            mode === m
+              ? m === "note"
+                ? "bg-amber-500/20 text-amber-400"
+                : "bg-card text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {m === "reply" ? t("modeReply") : t("modeNote")}
+        </button>
+      ))}
+    </div>
+  ) : null;
+
+  if (onAddNote && mode === "note") {
+    return (
+      <div className="border-t border-border bg-card p-3">
+        {modeSwitch}
+        <div className="flex items-end gap-2">
+          <textarea
+            value={noteText}
+            onChange={(e) => setNoteText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && enterSends) {
+                e.preventDefault();
+                void saveNote();
+              }
+            }}
+            disabled={readOnly || savingNote}
+            placeholder={t("notePlaceholder")}
+            rows={2}
+            className="max-h-40 min-h-[44px] flex-1 resize-none rounded-xl border border-amber-500/40 bg-amber-500/5 px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-amber-500/60 disabled:opacity-50"
+          />
+          <Button
+            size="sm"
+            onClick={() => void saveNote()}
+            disabled={readOnly || savingNote || !noteText.trim()}
+            className="h-10 shrink-0 bg-amber-500 px-3 text-black hover:bg-amber-400"
+          >
+            {savingNote ? <Loader2 className="h-4 w-4 animate-spin" /> : t("saveNote")}
+          </Button>
+        </div>
+        <p className="mt-1 text-[10px] text-muted-foreground">{t("noteHint")}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="border-t border-border bg-card p-3">
+      {modeSwitch}
       {replyTo && (
         <div className="mb-2">
           <ReplyQuote

@@ -7,6 +7,7 @@ import {
   matchesContactFilters,
   normalizeConversations,
 } from "@/lib/inbox/conversations";
+import { useAuth } from "@/hooks/use-auth";
 import { applyInboxFilter, type InboxFilter } from "@/lib/inbox/inbox-filters";
 import { filterByChannel, type InboxChannel } from "@/lib/inbox/channels";
 import { ChannelPills } from "@/components/inbox/channels-panel";
@@ -66,9 +67,11 @@ export function ConversationList({
   unreadByChannel,
 }: ConversationListProps) {
   const t = useTranslations("Inbox.conversationList");
+  const { user } = useAuth();
   
   const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(() => [
     { label: t("filterAll"), value: "all" },
+    { label: t("filterMine"), value: "mine" },
     { label: t("filterUnread"), value: "unread" },
     { label: t("filterWaiting"), value: "waiting" },
     { label: t("filterUnassigned"), value: "unassigned" },
@@ -180,7 +183,7 @@ export function ConversationList({
   }, [tags]);
 
   const filtered = useMemo(() => {
-    let result = applyInboxFilter(filterByChannel(conversations, channel), filter, now);
+    let result = applyInboxFilter(filterByChannel(conversations, channel), filter, now, user?.id);
 
     // Contact-based filters (tags via OR logic, exact company match).
     if (selectedTagIds.length > 0 || selectedCompany !== null) {
@@ -209,7 +212,7 @@ export function ConversationList({
     }
 
     return result;
-  }, [conversations, channel, filter, now, search, selectedTagIds, selectedCompany]);
+  }, [conversations, channel, filter, now, search, selectedTagIds, selectedCompany, user?.id]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
