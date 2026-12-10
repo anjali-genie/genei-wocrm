@@ -18,6 +18,12 @@ import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope'
 import { supabaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
 import { assertOptOutAllowsSend } from '@/lib/policy/opt-out'
+import {
+  buttonsToQuickReplies,
+  instagramRecipient,
+  listToQuickReplies,
+  sendBotViaInstagram,
+} from '@/lib/instagram/bot-send'
 
 const t = getT('LibErrors')
 
@@ -97,7 +103,7 @@ export async function engineSendText(
 
   const { data: contact, error: contactErr } = await db
     .from('contacts')
-    .select('id, phone, wa_user_id')
+    .select('id, phone, wa_user_id, ig_user_id')
     .eq('id', args.contactId)
     .eq('account_id', args.accountId)
     .maybeSingle()
@@ -111,6 +117,19 @@ export async function engineSendText(
   // Same for the conversation the message lands in — see
   // conversation-scope.ts (GHSA-m4fx-g6pr-hrw8).
   await assertConversationInAccount(db, args.conversationId, args.accountId)
+
+  // Instagram contact (migration 066) → send as an Instagram DM.
+  const igsid = instagramRecipient(contact)
+  if (igsid) {
+    return sendBotViaInstagram({
+      db,
+      accountId: args.accountId,
+      conversationId: args.conversationId,
+      igsid,
+      outbound: { kind: 'text', text: args.text },
+      row: { content_type: 'text', content_text: args.text, ai_generated: args.aiGenerated ?? false },
+    })
+  }
 
   // Phone number, or the business-scoped user ID when Meta has never
   // given us a number for this customer (issue #519).
@@ -214,7 +233,7 @@ export async function engineSendMedia(
 
   const { data: contact, error: contactErr } = await db
     .from('contacts')
-    .select('id, phone, wa_user_id')
+    .select('id, phone, wa_user_id, ig_user_id')
     .eq('id', args.contactId)
     .eq('account_id', args.accountId)
     .maybeSingle()
@@ -228,6 +247,29 @@ export async function engineSendMedia(
   // Same for the conversation the message lands in — see
   // conversation-scope.ts (GHSA-m4fx-g6pr-hrw8).
   await assertConversationInAccount(db, args.conversationId, args.accountId)
+
+  // Instagram contact (migration 066) → media as an Instagram DM, then
+  // the caption as its own message (Instagram attachments have none).
+  const igsid = instagramRecipient(contact)
+  if (igsid) {
+    const common = { db, accountId: args.accountId, conversationId: args.conversationId, igsid }
+    const sent = await sendBotViaInstagram({
+      ...common,
+      outbound: {
+        kind: args.kind === 'document' ? 'file' : (args.kind as 'image' | 'video' | 'audio'),
+        url: args.link,
+      },
+      row: { content_type: args.kind, content_text: null, media_url: args.link },
+    })
+    if (args.caption?.trim()) {
+      await sendBotViaInstagram({
+        ...common,
+        outbound: { kind: 'text', text: args.caption },
+        row: { content_type: 'text', content_text: args.caption },
+      })
+    }
+    return sent
+  }
 
   // Phone number, or the business-scoped user ID when Meta has never
   // given us a number for this customer (issue #519).
@@ -373,7 +415,7 @@ async function sendInteractiveViaMeta(
   // Migration 017 moved both tables to account-scoped tenancy.
   const { data: contact, error: contactErr } = await db
     .from('contacts')
-    .select('id, phone, wa_user_id')
+    .select('id, phone, wa_user_id, ig_user_id')
     .eq('id', input.contactId)
     .eq('account_id', input.accountId)
     .maybeSingle()
@@ -387,6 +429,31 @@ async function sendInteractiveViaMeta(
   // Same for the conversation the message lands in — see
   // conversation-scope.ts (GHSA-m4fx-g6pr-hrw8).
   await assertConversationInAccount(db, input.conversationId, input.accountId)
+
+  // Instagram contact (migration 066) → buttons / list as Instagram
+  // quick replies; the tap returns the button id like a WhatsApp tap.
+  const igsid = instagramRecipient(contact)
+  if (igsid) {
+    const igPayload: InteractiveMessagePayload =
+      input.kind === 'buttons'
+        ? { kind: 'buttons', body: input.bodyText, header: input.headerText, footer: input.footerText, buttons: input.buttons }
+        : {
+            kind: 'list',
+            body: input.bodyText,
+            header: input.headerText,
+            footer: input.footerText,
+            button_label: input.buttonLabel,
+            sections: input.sections,
+          }
+    return sendBotViaInstagram({
+      db,
+      accountId: input.accountId,
+      conversationId: input.conversationId,
+      igsid,
+      outbound: input.kind === 'buttons' ? buttonsToQuickReplies(input) : listToQuickReplies(input),
+      row: { content_type: 'interactive', content_text: input.bodyText, interactive_payload: igPayload },
+    })
+  }
 
   // Phone number, or the business-scoped user ID when Meta has never
   // given us a number for this customer (issue #519).

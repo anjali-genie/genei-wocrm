@@ -112,6 +112,11 @@ interface MediaDraft {
 interface MessageComposerProps {
   conversationId: string;
   sessionExpired: boolean;
+  /** Instagram chat: no templates exist, so an expired window just means
+   *  waiting for the customer to message again. */
+  instagram?: boolean;
+  /** Shown in the Instagram waiting hint. */
+  contactName?: string;
   /** Contact replied STOP and hasn't written since — every send is refused. */
   optedOut?: boolean;
   /** Contact replied STOP at some point (broadcasts skip them). */
@@ -138,6 +143,8 @@ const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 export function MessageComposer({
   conversationId,
   sessionExpired: windowExpired,
+  instagram = false,
+  contactName,
   optedOut = false,
   unsubscribed = false,
   onSend,
@@ -585,8 +592,11 @@ export function MessageComposer({
       {!optedOut && sessionExpired && (
         <div className="mb-2 flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2">
           <p className="text-xs text-amber-400">
-            {t("sessionExpiredHint")}
+            {instagram
+              ? t("igSessionExpiredHint", { name: contactName || t("igTheCustomer") })
+              : t("sessionExpiredHint")}
           </p>
+          {!instagram && (
           <Button
             variant="ghost"
             size="sm"
@@ -596,6 +606,7 @@ export function MessageComposer({
             <LayoutTemplate className="mr-1 h-3 w-3" />
             {t("templates")}
           </Button>
+          )}
         </div>
       )}
 
@@ -779,7 +790,9 @@ export function MessageComposer({
                 : sessionExpired
                   ? optedOut
                     ? t("optedOutPlaceholder")
-                    : t("sessionExpiredPlaceholder")
+                    : instagram
+                      ? t("igSessionExpiredPlaceholder")
+                      : t("sessionExpiredPlaceholder")
                   : t("typeMessagePlaceholder")
             }
             disabled={sessionExpired || readOnly}

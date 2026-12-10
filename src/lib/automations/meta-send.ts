@@ -19,6 +19,7 @@ import {
 import { supabaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
 import { assertOptOutAllowsSend } from '@/lib/policy/opt-out'
+import { instagramRecipient, sendBotViaInstagram } from '@/lib/instagram/bot-send'
 
 const t = getT('LibErrors')
 
@@ -127,7 +128,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
   // new tenancy column.
   const { data: contact, error: contactErr } = await db
     .from('contacts')
-    .select('id, phone, wa_user_id')
+    .select('id, phone, wa_user_id, ig_user_id')
     .eq('id', input.contactId)
     .eq('account_id', input.accountId)
     .maybeSingle()
@@ -137,6 +138,23 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
   // Policy gate: a contact who replied STOP is messaged only if they wrote
   // to us again within the last 24 hours (migration 064).
   await assertOptOutAllowsSend(db, input.accountId, contact.id)
+
+  // Instagram contact (migration 066): text goes out as an Instagram DM;
+  // WhatsApp templates don't exist on Instagram.
+  const igsid = instagramRecipient(contact)
+  if (igsid) {
+    if (input.kind === 'template') {
+      throw new Error('WhatsApp templates cannot be sent to an Instagram contact')
+    }
+    return sendBotViaInstagram({
+      db,
+      accountId: input.accountId,
+      conversationId: input.conversationId,
+      igsid,
+      outbound: { kind: 'text', text: input.text },
+      row: { content_type: 'text', content_text: input.text },
+    })
+  }
 
   // Same for the conversation the message lands in — see
   // conversation-scope.ts (GHSA-m4fx-g6pr-hrw8).

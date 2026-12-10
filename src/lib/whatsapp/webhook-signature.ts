@@ -84,3 +84,29 @@ export function verifyTokenMatches(stored: string, presented: string): boolean {
   const b = crypto.createHash('sha256').update(presented).digest()
   return crypto.timingSafeEqual(a, b)
 }
+
+/**
+ * Instagram webhooks are signed with the app secret of whichever app
+ * delivers them. With "Instagram API with Instagram Login" that is the
+ * Instagram app secret (shown separately from the Meta app secret), so
+ * accept INSTAGRAM_APP_SECRET and META_APP_SECRET (both comma lists).
+ */
+export function verifyInstagramWebhookSignature(
+  rawBody: string,
+  signatureHeader: string | null,
+): boolean {
+  const secrets = [
+    ...parseAppSecrets(process.env.INSTAGRAM_APP_SECRET),
+    ...parseAppSecrets(process.env.META_APP_SECRET),
+  ]
+  if (secrets.length === 0) {
+    console.error('[instagram-webhook] INSTAGRAM_APP_SECRET / META_APP_SECRET not set — rejecting.')
+    return false
+  }
+  if (!signatureHeader || !signatureHeader.startsWith('sha256=')) return false
+  let ok = false
+  for (const secret of secrets) {
+    if (signatureMatches(rawBody, signatureHeader, secret)) ok = true
+  }
+  return ok
+}
