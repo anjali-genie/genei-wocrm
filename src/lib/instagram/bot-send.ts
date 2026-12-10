@@ -92,7 +92,7 @@ export async function sendBotViaInstagram(
   const cfg = await loadInstagramConfigForAccount(db, input.accountId)
   if (!cfg) throw new Error('Instagram is not connected (Settings → Instagram)')
 
-  const mid = await sendDirectMessage(cfg.token, input.igsid, input.outbound)
+  const mid = await sendDirectMessage(cfg, input.igsid, input.outbound)
 
   // Save what the customer actually sees: Instagram has no *bold*.
   const contentText = input.row.content_text == null ? null : stripWhatsAppFormatting(input.row.content_text)

@@ -11,7 +11,7 @@ export async function GET() {
     const cfg = await loadInstagramConfigForAccount(supabaseAdmin(), accountId)
     if (!cfg) return NextResponse.json({ media: [], connected: false })
     try {
-      const media = await listRecentMedia(cfg.token)
+      const media = await listRecentMedia(cfg)
       return NextResponse.json({
         connected: true,
         media: media.map((m) => ({

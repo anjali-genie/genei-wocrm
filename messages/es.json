@@ -2299,7 +2299,7 @@
       "tokenLabel": "Instagram access token",
       "replaceToken": "Replace access token",
       "tokenPlaceholder": "Paste the token here",
-      "tokenHelp": "Meta dashboard → your app → Instagram → API setup with Instagram login → Generate token for your account. It lasts 60 days and the CRM renews it automatically.",
+      "tokenHelp": "Meta dashboard → your app → Use cases → Instagram → API setup (Unified login or Instagram login) → Generate token, pick your Instagram account, then copy the whole token. Unified-login tokens (EAA…) never expire; Instagram-login tokens (IGAA…) last 60 days and the CRM renews them.",
       "save": "Connect",
       "saveFailed": "Could not save. Please try again.",
       "connectedToast": "Instagram connected: @{username}",
@@ -2316,7 +2316,7 @@
       "verifyTokenHelp": "Verify token: use the INSTAGRAM_WEBHOOK_VERIFY_TOKEN value from the server's .env.local file.",
       "webhookNotReady": "The server has no INSTAGRAM_WEBHOOK_VERIFY_TOKEN yet, so Meta's webhook check will fail. Add it to .env.local and restart.",
       "migrationMissing": "Database is not ready: run migration 066_instagram_dms.sql in Supabase first.",
-      "webhookDescAll": "In the Meta dashboard → Instagram → API setup with Instagram login → Configure webhooks, paste this Callback URL, then subscribe to: messages, comments, messaging_postbacks, messaging_referral.",
+      "webhookDescAll": "In the Meta dashboard → your app → Instagram → API setup → Configure webhooks, paste this Callback URL, then subscribe to: messages, comments, messaging_postbacks, messaging_referral.",
       "autoReplies": {
         "commentTitle": "Comment → automatic DM",
         "commentDesc": "When someone comments on your post or reel, send them a DM automatically (like WATI). You can also reply publicly under the comment.",

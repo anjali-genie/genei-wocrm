@@ -1,8 +1,12 @@
 /**
- * Thin client for the Instagram API with Instagram Login
- * (graph.instagram.com). Only what the Inbox needs: who am I, subscribe
- * the account to DM webhooks, look up a customer's profile, send a DM,
- * and refresh the long-lived token.
+ * Thin client for Instagram messaging. Two kinds of token work:
+ *
+ *  - Instagram Login (token starts "IG…"): graph.instagram.com, calls go
+ *    to `/me/...`, the token lasts 60 days and is refreshed.
+ *  - Unified login (token starts "EAA…", the only option Meta offers new
+ *    apps since late 2026): a Business Integration System User token on
+ *    graph.facebook.com, calls go to `/{ig-user-id}/...`, no Facebook Page
+ *    needed, and the token does not expire.
  *
  * Docs: developers.facebook.com/documentation/instagram-platform/
  *       instagram-api-with-instagram-login/messaging-api
@@ -12,6 +16,28 @@ export const IG_GRAPH_VERSION = process.env.INSTAGRAM_GRAPH_VERSION || 'v25.0'
 /** Overridable only for local testing against a mock server. */
 const IG_HOST = (process.env.INSTAGRAM_GRAPH_BASE || 'https://graph.instagram.com').replace(/\/$/, '')
 const IG_GRAPH = `${IG_HOST}/${IG_GRAPH_VERSION}`
+const FB_HOST = (process.env.INSTAGRAM_GRAPH_BASE || 'https://graph.facebook.com').replace(/\/$/, '')
+const FB_GRAPH = `${FB_HOST}/${IG_GRAPH_VERSION}`
+
+/** Unified-login (Facebook) tokens start with "EAA"; Instagram Login ones with "IG". */
+export function isUnifiedToken(token: string): boolean {
+  return token.startsWith('EAA')
+}
+
+/**
+ * Credentials for a call: a bare token (Instagram Login only), or the
+ * stored config, whose `ig_user_id` Unified-login calls need in the path.
+ */
+export type IgAuth = string | { token: string; ig_user_id?: string | null }
+
+/** Where to send a call for this token, and what stands in for "me". */
+export function igEndpoint(auth: IgAuth): { base: string; self: string; token: string } {
+  const token = typeof auth === 'string' ? auth : auth.token
+  if (!isUnifiedToken(token)) return { base: IG_GRAPH, self: 'me', token }
+  const igUserId = typeof auth === 'string' ? null : auth.ig_user_id
+  if (!igUserId) throw new InstagramApiError('Instagram account id missing for this token')
+  return { base: FB_GRAPH, self: encodeURIComponent(igUserId), token }
+}
 
 /** Meta caps DM text at 1000 bytes (UTF-8). */
 export const IG_MAX_TEXT_BYTES = 1000
@@ -66,6 +92,30 @@ export function fetchMe(token: string): Promise<IgMe> {
 }
 
 /**
+ * Unified login: the Instagram accounts the business shared with the app
+ * when the token was generated. Returns them as `IgMe` (first one is used).
+ */
+export async function fetchUnifiedAccounts(token: string): Promise<IgMe[]> {
+  const res = await igFetch<{ data?: Array<{ id: string; username?: string; name?: string }> }>(
+    `${FB_GRAPH}/me/assigned_instagram_accounts?fields=id,username,name`,
+    token,
+  )
+  return (res.data ?? []).map((a) => ({ user_id: String(a.id), username: a.username, name: a.name }))
+}
+
+/** Who this token belongs to, for either kind of token. */
+export async function identifyAccount(token: string): Promise<IgMe> {
+  if (!isUnifiedToken(token)) return fetchMe(token)
+  const accounts = await fetchUnifiedAccounts(token)
+  if (accounts.length === 0) {
+    throw new InstagramApiError(
+      'No Instagram account was shared with the app. Generate the token again and pick your Instagram account.',
+    )
+  }
+  return accounts[0]
+}
+
+/**
  * Webhook fields this CRM handles: DMs, comments (comment → DM),
  * ice-breaker taps (postbacks) and ad referrals.
  */
@@ -77,10 +127,11 @@ export const IG_SUBSCRIBED_FIELDS = [
 ] as const
 
 /** Turn on webhooks for this account (idempotent at Meta). */
-export async function subscribeToMessages(token: string): Promise<void> {
+export async function subscribeToMessages(auth: IgAuth): Promise<void> {
+  const ep = igEndpoint(auth)
   await igFetch(
-    `${IG_GRAPH}/me/subscribed_apps?subscribed_fields=${IG_SUBSCRIBED_FIELDS.join(',')}`,
-    token,
+    `${ep.base}/${ep.self}/subscribed_apps?subscribed_fields=${IG_SUBSCRIBED_FIELDS.join(',')}`,
+    ep.token,
     { method: 'POST' },
   )
 }
@@ -91,11 +142,12 @@ export interface IgProfile {
 }
 
 /** Best-effort: Meta only returns this for users who messaged the account. */
-export async function fetchProfile(token: string, igsid: string): Promise<IgProfile | null> {
+export async function fetchProfile(auth: IgAuth, igsid: string): Promise<IgProfile | null> {
   try {
+    const ep = igEndpoint(auth)
     return await igFetch<IgProfile>(
-      `${IG_GRAPH}/${encodeURIComponent(igsid)}?fields=name,username`,
-      token,
+      `${ep.base}/${encodeURIComponent(igsid)}?fields=name,username`,
+      ep.token,
     )
   } catch {
     return null
@@ -148,11 +200,12 @@ export function toIgMessageBody(msg: IgOutbound): Record<string, unknown> {
 
 /** Sends one DM; returns Meta's message id (mid). */
 export async function sendDirectMessage(
-  token: string,
+  auth: IgAuth,
   recipient: IgRecipient,
   msg: IgOutbound,
 ): Promise<string> {
-  const res = await igFetch<{ message_id?: string }>(`${IG_GRAPH}/me/messages`, token, {
+  const ep = igEndpoint(auth)
+  const res = await igFetch<{ message_id?: string }>(`${ep.base}/${ep.self}/messages`, ep.token, {
     method: 'POST',
     body: {
       recipient: typeof recipient === 'string' ? { id: recipient } : recipient,
@@ -165,13 +218,14 @@ export async function sendDirectMessage(
 
 /** Public reply under a comment. Returns the new comment id. */
 export async function replyToComment(
-  token: string,
+  auth: IgAuth,
   commentId: string,
   text: string,
 ): Promise<string | null> {
+  const ep = igEndpoint(auth)
   const res = await igFetch<{ id?: string }>(
-    `${IG_GRAPH}/${encodeURIComponent(commentId)}/replies`,
-    token,
+    `${ep.base}/${encodeURIComponent(commentId)}/replies`,
+    ep.token,
     { method: 'POST', body: { message: stripWhatsAppFormatting(text) } },
   )
   return res.id ?? null
@@ -189,10 +243,11 @@ export interface IgMedia {
 }
 
 /** The account's latest posts / reels, for picking one in a comment rule. */
-export async function listRecentMedia(token: string, limit = 25): Promise<IgMedia[]> {
+export async function listRecentMedia(auth: IgAuth, limit = 25): Promise<IgMedia[]> {
+  const ep = igEndpoint(auth)
   const res = await igFetch<{ data?: IgMedia[] }>(
-    `${IG_GRAPH}/me/media?fields=id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp&limit=${limit}`,
-    token,
+    `${ep.base}/${ep.self}/media?fields=id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp&limit=${limit}`,
+    ep.token,
   )
   return res.data ?? []
 }
@@ -202,17 +257,19 @@ export const IG_MAX_ICE_BREAKERS = 4
 
 /** Sets (or, with an empty list, removes) the DM ice-breaker questions. */
 export async function setIceBreakers(
-  token: string,
+  auth: IgAuth,
   questions: Array<{ question: string; payload: string }>,
 ): Promise<void> {
+  const ep = igEndpoint(auth)
+  const url = `${ep.base}/${ep.self}/messenger_profile`
   if (questions.length === 0) {
-    await igFetch(`${IG_GRAPH}/me/messenger_profile`, token, {
+    await igFetch(url, ep.token, {
       method: 'DELETE',
       body: { fields: ['ice_breakers'], platform: 'instagram' },
     })
     return
   }
-  await igFetch(`${IG_GRAPH}/me/messenger_profile`, token, {
+  await igFetch(url, ep.token, {
     method: 'POST',
     body: {
       platform: 'instagram',

@@ -73,7 +73,7 @@ export async function sendInstagramToConversation(
 
   let mid: string
   try {
-    mid = await sendDirectMessage(cfg.token, input.igUserId, outbound)
+    mid = await sendDirectMessage(cfg, input.igUserId, outbound)
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     // 10 / 2534022 = outside the 24h window; surface Meta's text as-is.

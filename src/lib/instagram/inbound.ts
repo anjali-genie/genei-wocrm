@@ -423,7 +423,7 @@ async function findOrCreateIgContact(
     if (!username) {
       const profile = knownUsername
         ? { username: knownUsername, name: undefined }
-        : await fetchProfile(cfg.token, igsid)
+        : await fetchProfile(cfg, igsid)
       if (profile && (profile.username || profile.name)) {
         username = profile.username ?? null
         if (!name) name = profile.name || (username ? `@${username}` : null)
@@ -436,7 +436,7 @@ async function findOrCreateIgContact(
     return { id: existing.id as string, name, ig_username: username, wasCreated: false }
   }
 
-  const profile = await fetchProfile(cfg.token, igsid)
+  const profile = await fetchProfile(cfg, igsid)
   const username = profile?.username ?? knownUsername ?? null
   const name = profile?.name || (username ? `@${username}` : null)
   const { data: created, error } = await admin
@@ -773,7 +773,7 @@ async function handleComment(
 
     // Private reply: addressed to the comment, the only DM Instagram
     // allows before the person has messaged us.
-    const mid = await sendDirectMessage(cfg.token, { comment_id: commentId }, { kind: 'text', text: dmText })
+    const mid = await sendDirectMessage(cfg, { comment_id: commentId }, { kind: 'text', text: dmText })
     const note = `💬 Auto-reply to their comment: "${(comment.text ?? '').slice(0, 200)}"`
     await admin.from('messages').upsert(
       {
@@ -794,7 +794,7 @@ async function handleComment(
 
     if (rule.public_reply_text?.trim()) {
       try {
-        await replyToComment(cfg.token, commentId, fillReplyText(rule.public_reply_text, who))
+        await replyToComment(cfg, commentId, fillReplyText(rule.public_reply_text, who))
       } catch (err) {
         console.error('[instagram] public comment reply failed:', err)
       }
