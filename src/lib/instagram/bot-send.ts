@@ -16,7 +16,7 @@ import type {
 } from '@/lib/whatsapp/interactive'
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
-import { sendDirectMessage, type IgOutbound } from './api'
+import { sendDirectMessage, stripWhatsAppFormatting, type IgOutbound } from './api'
 import { loadInstagramConfigForAccount } from './config'
 
 /** An Instagram-only contact (no phone) → its IGSID; WhatsApp contacts → null. */
@@ -94,6 +94,16 @@ export async function sendBotViaInstagram(
 
   const mid = await sendDirectMessage(cfg.token, input.igsid, input.outbound)
 
+  // Save what the customer actually sees: Instagram has no *bold*.
+  const contentText = input.row.content_text == null ? null : stripWhatsAppFormatting(input.row.content_text)
+  const payload = input.row.interactive_payload
+    ? Object.fromEntries(
+        Object.entries(input.row.interactive_payload).map(([k, v]) =>
+          ['body', 'header', 'footer'].includes(k) && typeof v === 'string' ? [k, stripWhatsAppFormatting(v)] : [k, v],
+        ),
+      )
+    : null
+
   // Upsert on the mid: Instagram's echo webhook for this message may
   // already have stored it as a plain agent message.
   const { error } = await db.from('messages').upsert(
@@ -101,9 +111,9 @@ export async function sendBotViaInstagram(
       conversation_id: input.conversationId,
       sender_type: input.row.sender_type ?? 'bot',
       content_type: input.row.content_type,
-      content_text: input.row.content_text,
+      content_text: contentText,
       media_url: input.row.media_url ?? null,
-      interactive_payload: input.row.interactive_payload ?? null,
+      interactive_payload: payload,
       ai_generated: input.row.ai_generated ?? false,
       message_id: mid,
       status: 'sent',
@@ -116,7 +126,7 @@ export async function sendBotViaInstagram(
   await db
     .from('conversations')
     .update({
-      last_message_text: input.row.content_text || `[${input.row.content_type}]`,
+      last_message_text: contentText || `[${input.row.content_type}]`,
       last_message_at: now,
       updated_at: now,
     })

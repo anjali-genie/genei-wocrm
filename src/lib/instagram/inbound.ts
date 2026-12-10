@@ -27,7 +27,7 @@ import { claimFirstInboundMessage } from '@/lib/conversations/first-inbound'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
-import { fetchProfile, replyToComment, sendDirectMessage } from './api'
+import { fetchProfile, replyToComment, sendDirectMessage, stripWhatsAppFormatting } from './api'
 import { loadInstagramConfigByIgUserId, type LoadedInstagramConfig } from './config'
 import { sendBotViaInstagram } from './bot-send'
 
@@ -780,7 +780,7 @@ async function handleComment(
         conversation_id: conversation.id,
         sender_type: 'bot',
         content_type: 'text',
-        content_text: `${dmText}\n\n${note}`,
+        content_text: `${stripWhatsAppFormatting(dmText)}\n\n${note}`,
         message_id: mid,
         status: 'sent',
       },

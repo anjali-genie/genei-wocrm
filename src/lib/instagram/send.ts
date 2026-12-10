@@ -9,7 +9,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
-import { InstagramApiError, IG_MAX_TEXT_BYTES, sendDirectMessage, utf8Bytes, type IgOutbound } from './api'
+import { InstagramApiError, IG_MAX_TEXT_BYTES, sendDirectMessage, stripWhatsAppFormatting, utf8Bytes, type IgOutbound } from './api'
 import { loadInstagramConfigForAccount } from './config'
 
 export class InstagramSendError extends Error {
@@ -92,7 +92,7 @@ export async function sendInstagramToConversation(
         sender_type: 'agent',
         sender_id: input.senderId ?? null,
         content_type: input.messageType,
-        content_text: text,
+        content_text: text == null ? text : stripWhatsAppFormatting(text),
         media_url: 'url' in outbound ? outbound.url : null,
         message_id: mid,
         status: 'sent',
