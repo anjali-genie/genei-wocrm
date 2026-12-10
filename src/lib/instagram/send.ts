@@ -11,6 +11,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { InstagramApiError, IG_MAX_TEXT_BYTES, sendDirectMessage, stripWhatsAppFormatting, utf8Bytes, type IgOutbound } from './api'
 import { loadInstagramConfigForAccount } from './config'
+import { findEchoRowToAdopt } from './echo-and-choices'
 
 export class InstagramSendError extends Error {
   constructor(
@@ -84,24 +85,26 @@ export async function sendInstagramToConversation(
   const text = outbound.kind === 'text' ? outbound.text : (input.contentText ?? null)
   // Upsert on the mid: Instagram's echo webhook for this same message may
   // land first; ours then overwrites it with the agent's sender_id.
-  const { data: row, error } = await db
-    .from('messages')
-    .upsert(
-      {
-        conversation_id: input.conversationId,
-        sender_type: 'agent',
-        sender_id: input.senderId ?? null,
-        content_type: input.messageType,
-        content_text: text == null ? text : stripWhatsAppFormatting(text),
-        media_url: 'url' in outbound ? outbound.url : null,
-        message_id: mid,
-        status: 'sent',
-        reply_to_message_id: input.replyToMessageId || null,
-      },
-      { onConflict: 'conversation_id,message_id' },
-    )
-    .select('id')
-    .single()
+  const saved = {
+    conversation_id: input.conversationId,
+    sender_type: 'agent',
+    sender_id: input.senderId ?? null,
+    content_type: input.messageType,
+    content_text: text == null ? text : stripWhatsAppFormatting(text),
+    media_url: 'url' in outbound ? outbound.url : null,
+    message_id: mid,
+    status: 'sent',
+    reply_to_message_id: input.replyToMessageId || null,
+  }
+  // On Unified login the echo's mid differs from ours: adopt that row.
+  const echoId = await findEchoRowToAdopt(db, input.conversationId, { mid, text: saved.content_text })
+  const { data: row, error } = echoId
+    ? await db.from('messages').update(saved).eq('id', echoId).select('id').single()
+    : await db
+        .from('messages')
+        .upsert(saved, { onConflict: 'conversation_id,message_id' })
+        .select('id')
+        .single()
   if (error || !row) {
     throw new InstagramSendError(
       'db_error',

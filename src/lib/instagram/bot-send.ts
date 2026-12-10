@@ -18,6 +18,7 @@ import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { sendDirectMessage, stripWhatsAppFormatting, type IgOutbound } from './api'
 import { loadInstagramConfigForAccount } from './config'
+import { findEchoRowToAdopt, numberedChoicesText } from './echo-and-choices'
 
 /** An Instagram-only contact (no phone) → its IGSID; WhatsApp contacts → null. */
 export function instagramRecipient(contact: {
@@ -40,9 +41,11 @@ export function buttonsToQuickReplies(input: {
   footerText?: string
   buttons: InteractiveButton[]
 }): IgOutbound {
+  // Choices are also listed as numbers: quick replies don't show on
+  // instagram.com or Instagram Lite, where people type "1" instead.
   return {
     kind: 'quick_replies',
-    text: joinText([input.headerText, input.bodyText, input.footerText]),
+    text: joinText([input.headerText, input.bodyText, numberedChoicesText(input.buttons), input.footerText]),
     options: input.buttons.map((b) => ({ title: b.title, payload: b.id })),
   }
 }
@@ -55,13 +58,13 @@ export function listToQuickReplies(input: {
   sections: InteractiveListSection[]
 }): IgOutbound {
   const rows = input.sections.flatMap((s) => s.rows)
-  const described = rows.filter((r) => r.description?.trim())
-  const details = described.length
-    ? described.map((r) => `• ${r.title} — ${r.description}`).join('\n')
-    : undefined
+  // Numbered choices (with any description) — see buttonsToQuickReplies.
+  const choices = numberedChoicesText(
+    rows.map((r) => ({ title: r.description?.trim() ? `${r.title} — ${r.description.trim()}` : r.title })),
+  )
   return {
     kind: 'quick_replies',
-    text: joinText([input.headerText, input.bodyText, details, input.footerText]),
+    text: joinText([input.headerText, input.bodyText, choices, input.footerText]),
     options: rows.map((r) => ({ title: r.title, payload: r.id })),
   }
 }
@@ -104,22 +107,23 @@ export async function sendBotViaInstagram(
       )
     : null
 
-  // Upsert on the mid: Instagram's echo webhook for this message may
-  // already have stored it as a plain agent message.
-  const { error } = await db.from('messages').upsert(
-    {
-      conversation_id: input.conversationId,
-      sender_type: input.row.sender_type ?? 'bot',
-      content_type: input.row.content_type,
-      content_text: contentText,
-      media_url: input.row.media_url ?? null,
-      interactive_payload: payload,
-      ai_generated: input.row.ai_generated ?? false,
-      message_id: mid,
-      status: 'sent',
-    },
-    { onConflict: 'conversation_id,message_id' },
-  )
+  // Instagram's echo of this message may already be saved as a plain
+  // agent row (its mid differs from ours on Unified login): take it over.
+  const row = {
+    conversation_id: input.conversationId,
+    sender_type: input.row.sender_type ?? 'bot',
+    content_type: input.row.content_type,
+    content_text: contentText,
+    media_url: input.row.media_url ?? null,
+    interactive_payload: payload,
+    ai_generated: input.row.ai_generated ?? false,
+    message_id: mid,
+    status: 'sent',
+  }
+  const echoId = await findEchoRowToAdopt(db, input.conversationId, { mid, text: contentText })
+  const { error } = echoId
+    ? await db.from('messages').update(row).eq('id', echoId)
+    : await db.from('messages').upsert(row, { onConflict: 'conversation_id,message_id' })
   if (error) throw new Error(`Sent on Instagram but failed to save: ${error.message}`)
 
   const now = new Date().toISOString()
