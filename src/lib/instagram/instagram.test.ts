@@ -256,3 +256,49 @@ describe('stripWhatsAppFormatting', () => {
     expect(stripWhatsAppFormatting('a * b * c')).toBe('a * b * c')
   })
 })
+
+import { afterEach, vi } from 'vitest'
+import { igEndpoint, identifyAccount, isUnifiedToken, sendDirectMessage as sendDm, subscribeToMessages } from './api'
+
+describe('Unified login (EAA) tokens', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('tells the two token kinds apart', () => {
+    expect(isUnifiedToken('EAAGm0PX4ZCps')).toBe(true)
+    expect(isUnifiedToken('IGAAxyz')).toBe(false)
+  })
+
+  it('routes calls to graph.facebook.com/{ig-user-id} for EAA tokens', () => {
+    expect(igEndpoint({ token: 'EAAabc', ig_user_id: '1784' })).toMatchObject({ self: '1784' })
+    expect(igEndpoint({ token: 'EAAabc', ig_user_id: '1784' }).base).toContain('graph.facebook.com')
+    expect(igEndpoint('IGAAabc')).toMatchObject({ self: 'me' })
+    expect(igEndpoint('IGAAabc').base).toContain('graph.instagram.com')
+    expect(() => igEndpoint('EAAabc')).toThrow(/account id/)
+  })
+
+  it('finds the shared Instagram account and sends/subscribes through its id', async () => {
+    const calls: Array<{ url: string; method: string; body: unknown; auth: string | null }> = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({ url, method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : null, auth: new Headers(init.headers).get('authorization') })
+      if (url.includes('/me/assigned_instagram_accounts')) return new Response(JSON.stringify({ data: [{ id: '1784', username: 'genierealtytest' }] }))
+      if (url.endsWith('/messages')) return new Response(JSON.stringify({ message_id: 'mid.1' }))
+      return new Response(JSON.stringify({ success: true }))
+    })
+    const me = await identifyAccount('EAAtoken')
+    expect(me).toEqual({ user_id: '1784', username: 'genierealtytest', name: undefined })
+    await subscribeToMessages({ token: 'EAAtoken', ig_user_id: me.user_id })
+    expect(await sendDm({ token: 'EAAtoken', ig_user_id: '1784' }, 'IGSID1', { kind: 'text', text: '*Hi*' })).toBe('mid.1')
+    expect(calls.map((c) => `${c.method} ${c.url.replace(/^https:\/\/graph\.facebook\.com\/v[\d.]+/, '')}`)).toEqual([
+      'GET /me/assigned_instagram_accounts?fields=id,username,name',
+      'POST /1784/subscribed_apps?subscribed_fields=messages,comments,messaging_postbacks,messaging_referral',
+      'POST /1784/messages',
+    ])
+    expect(calls[2].body).toEqual({ recipient: { id: 'IGSID1' }, message: { text: 'Hi' } })
+    expect(calls.every((c) => c.auth === 'Bearer EAAtoken')).toBe(true)
+  })
+
+  it('explains when no Instagram account was shared', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: [] })))
+    await expect(identifyAccount('EAAtoken')).rejects.toThrow(/No Instagram account was shared/)
+  })
+})

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption'
-import { refreshLongLivedToken } from './api'
+import { isUnifiedToken, refreshLongLivedToken } from './api'
 
 export interface InstagramConfigRow {
   id: string
@@ -47,7 +47,8 @@ async function maybeRefresh(
   admin: SupabaseClient,
   cfg: LoadedInstagramConfig,
 ): Promise<LoadedInstagramConfig> {
-  if (!needsTokenRefresh(cfg.token_expires_at)) return cfg
+  // Unified-login tokens never expire; only Instagram Login ones refresh.
+  if (isUnifiedToken(cfg.token) || !needsTokenRefresh(cfg.token_expires_at)) return cfg
   try {
     const fresh = await refreshLongLivedToken(cfg.token)
     const expires = fresh.expires_in

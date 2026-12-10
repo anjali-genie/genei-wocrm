@@ -36,7 +36,7 @@ export async function PUT(request: Request) {
 
     try {
       await setIceBreakers(
-        cfg.token,
+        cfg,
         items.map((i, idx) => ({ question: i.question, payload: `ice_${idx}` })),
       )
     } catch (err) {

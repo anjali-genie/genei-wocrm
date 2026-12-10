@@ -8,7 +8,7 @@ import {
 } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { encrypt } from '@/lib/whatsapp/encryption'
-import { fetchMe, subscribeToMessages } from '@/lib/instagram/api'
+import { identifyAccount, isUnifiedToken, subscribeToMessages } from '@/lib/instagram/api'
 
 /**
  * Settings → Instagram.
@@ -68,13 +68,13 @@ export async function POST(request: Request) {
 
     let me
     try {
-      me = await fetchMe(token)
+      me = await identifyAccount(token)
     } catch (err) {
       return NextResponse.json(
         {
           error:
             'Instagram did not accept this token. Generate a new one in the Meta dashboard ' +
-            '(Instagram → API setup with Instagram login → Generate token). ' +
+            '(your app → Instagram → API setup → Generate token) and copy all of it. ' +
             `Instagram said: ${err instanceof Error ? err.message : String(err)}`,
         },
         { status: 400 },
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
     // good, and the user can fix app-level webhook setup afterwards.
     let subscribeError: string | null = null
     try {
-      await subscribeToMessages(token)
+      await subscribeToMessages({ token, ig_user_id: String(me.user_id) })
     } catch (err) {
       subscribeError = err instanceof Error ? err.message : String(err)
     }
@@ -103,7 +103,10 @@ export async function POST(request: Request) {
           ig_user_id: String(me.user_id),
           username: me.username ?? null,
           access_token: encrypt(token),
-          token_expires_at: new Date(now.getTime() + TOKEN_LIFETIME_MS).toISOString(),
+          // Unified-login tokens don't expire; Instagram Login ones last 60 days.
+          token_expires_at: isUnifiedToken(token)
+            ? null
+            : new Date(now.getTime() + TOKEN_LIFETIME_MS).toISOString(),
           status: 'connected',
           connected_at: now.toISOString(),
           updated_at: now.toISOString(),
