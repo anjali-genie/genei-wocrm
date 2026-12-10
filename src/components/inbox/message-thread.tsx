@@ -31,7 +31,6 @@ import {
 } from "lucide-react";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
-import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1050,25 +1049,27 @@ export function MessageThread({
               {conversation?.channel === "instagram" && <ChannelBadge />}
               <AdReferralBadge referral={conversation?.referral} />
             </h2>
-            <p className="truncate text-xs text-muted-foreground">
-              {contactHandle(contact)}
+            {/* Handle + session timer on one line under the name: it
+                truncates instead of running into the Status/Assign
+                buttons when the thread column is narrow. */}
+            <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="truncate">{contactHandle(contact)}</span>
+              {sessionInfo.remaining && (
+                <span
+                  className={cn(
+                    "inline-flex flex-shrink-0 items-center gap-1 whitespace-nowrap text-[10px]",
+                    sessionInfo.expired ? "text-red-400" : "text-primary"
+                  )}
+                >
+                  <Clock className="h-3 w-3" />
+                  {sessionInfo.remaining}
+                </span>
+              )}
             </p>
           </div>
-          {/* Session timer badge — hidden on the narrowest phones so
-              the name + back arrow keep their room. */}
-          <Badge
-            variant="outline"
-            className={cn(
-              "ml-1 hidden gap-1 border-border text-[10px] sm:inline-flex sm:ml-2",
-              sessionInfo.expired ? "text-red-400" : "text-primary"
-            )}
-          >
-            <Clock className="h-3 w-3" />
-            {sessionInfo.remaining}
-          </Badge>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-shrink-0 items-center gap-2">
           {/* Contact-panel toggle — desktop only. The contact sidebar
               eats a chunk of horizontal width that crowds the thread on
               smaller laptops; this lets agents reclaim it when they just

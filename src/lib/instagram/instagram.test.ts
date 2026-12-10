@@ -209,11 +209,11 @@ describe('bots on Instagram', () => {
     })
     expect(out).toEqual({
       kind: 'quick_replies',
-      text: 'Genie\n\nHow can we help?\n\nTap below',
+      text: 'Genie\n\nHow can we help?\n\n1. 🏡 Buy property\n2. 🔑 Rent property\n\n(Tap a button or reply with the number)\n\nTap below',
       options: [{ title: '🏡 Buy property', payload: 'buy' }, { title: '🔑 Rent property', payload: 'rent' }],
     })
     expect(toIgMessageBody(out)).toMatchObject({
-      text: 'Genie\n\nHow can we help?\n\nTap below',
+      text: 'Genie\n\nHow can we help?\n\n1. 🏡 Buy property\n2. 🔑 Rent property\n\n(Tap a button or reply with the number)\n\nTap below',
       quick_replies: [{ content_type: 'text', title: '🏡 Buy property', payload: 'buy' }, expect.anything()],
     })
   })
@@ -222,7 +222,7 @@ describe('bots on Instagram', () => {
       bodyText: 'Pick a topic',
       sections: [{ rows: [{ id: 'h', title: 'Hours', description: '9–6' }, { id: 'p', title: 'Pricing' }] }],
     })
-    expect(out).toMatchObject({ text: 'Pick a topic\n\n• Hours — 9–6', options: [{ payload: 'h' }, { payload: 'p' }] })
+    expect(out).toMatchObject({ text: 'Pick a topic\n\n1. Hours — 9–6\n2. Pricing\n\n(Tap a button or reply with the number)', options: [{ payload: 'h' }, { payload: 'p' }] })
   })
   it('caps quick replies at 13 and titles at 20 chars', () => {
     const body = toIgMessageBody({
@@ -300,5 +300,38 @@ describe('Unified login (EAA) tokens', () => {
   it('explains when no Instagram account was shared', async () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: [] })))
     await expect(identifyAccount('EAAtoken')).rejects.toThrow(/No Instagram account was shared/)
+  })
+})
+
+describe('typed answers to bot menus', async () => {
+  const { matchTypedChoice, numberedChoicesText, sameMessageText, choicesFromPayload } = await import('./echo-and-choices')
+  const choices = [
+    { id: 'buy', title: '🏡 Buy property' },
+    { id: 'rent', title: '🔑 Rent property' },
+    { id: 'agent', title: '👤 Talk to agent' },
+  ]
+  it('maps a number, a title or an id to the choice', () => {
+    expect(matchTypedChoice('1', choices)).toBe('buy')
+    expect(matchTypedChoice('2.', choices)).toBe('rent')
+    expect(matchTypedChoice('Buy Property', choices)).toBe('buy')
+    expect(matchTypedChoice('talk to agent!', choices)).toBe('agent')
+    expect(matchTypedChoice('rent', choices)).toBe('rent')
+  })
+  it('ignores other text and out-of-range numbers', () => {
+    expect(matchTypedChoice('How are you', choices)).toBeNull()
+    expect(matchTypedChoice('9', choices)).toBeNull()
+    expect(matchTypedChoice('', choices)).toBeNull()
+  })
+  it('lists choices as numbers', () => {
+    expect(numberedChoicesText(choices)).toContain('1. 🏡 Buy property\n2. 🔑 Rent property')
+  })
+  it('reads choices from a stored buttons or list payload', () => {
+    expect(choicesFromPayload({ buttons: choices }).map((c) => c.id)).toEqual(['buy', 'rent', 'agent'])
+    expect(choicesFromPayload({ sections: [{ rows: [{ id: 'a', title: 'A' }] }] })).toEqual([{ id: 'a', title: 'A' }])
+    expect(choicesFromPayload(null)).toEqual([])
+  })
+  it('matches an echo to the saved bot text', () => {
+    expect(sameMessageText('Hi! *Welcome*\n\nHow can we help?', 'Hi! Welcome How can we help?\n\n1. Buy')).toBe(true)
+    expect(sameMessageText('hello', 'bye')).toBe(false)
   })
 })

@@ -28,6 +28,7 @@ import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
 import { fetchProfile, replyToComment, sendDirectMessage, stripWhatsAppFormatting } from './api'
+import { echoAlreadySaved, typedReplyToChoice } from './echo-and-choices'
 import { loadInstagramConfigByIgUserId, type LoadedInstagramConfig } from './config'
 import { sendBotViaInstagram } from './bot-send'
 
@@ -526,6 +527,11 @@ async function storeIgMessage(
   if (msg.type === 'referral' || !msg.mid) {
     return { stored: false, contact, conversation }
   }
+  // Echo of a message the CRM itself sent and already saved (different
+  // mid on Unified login) — storing it would show the message twice.
+  if (msg.fromBusiness && (await echoAlreadySaved(admin, conversation.id, { mid: msg.mid, text: msg.text }))) {
+    return { stored: false, contact, conversation }
+  }
 
   const { data: inserted, error } = await admin
     .from('messages')
@@ -728,6 +734,15 @@ async function handleMessagingEvent(
   if (await runIceBreakerAnswer(admin, cfg, msg, conversation)) return true
   // A story mention has no words for a bot to answer.
   if (msg.story === 'mention') return true
+  // Typed "1" / "buy property" instead of tapping (no quick replies on
+  // instagram.com or Instagram Lite) counts as the tap.
+  if (!msg.replyId && msg.botText) {
+    const choice = await typedReplyToChoice(admin, conversation.id, msg.botText)
+    if (choice) {
+      await runBots(cfg, { ...msg, replyId: choice }, contact, conversation, isFirstInbound)
+      return true
+    }
+  }
   await runBots(cfg, msg, contact, conversation, isFirstInbound)
   return true
 }
