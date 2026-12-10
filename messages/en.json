@@ -540,6 +540,12 @@
       "resumed": "AI resumed.",
       "updateError": "Couldn’t update the AI assistant.",
       "networkError": "Couldn’t reach the server."
+    },
+    "channels": {
+      "title": "Channels",
+      "all": "All Channels",
+      "whatsapp": "WhatsApp",
+      "instagram": "Instagram"
     }
   },
   "Contacts": {

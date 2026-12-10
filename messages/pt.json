@@ -540,6 +540,12 @@
       "resumed": "IA retomada.",
       "updateError": "Não foi possível atualizar o assistente de IA.",
       "networkError": "Não foi possível conectar ao servidor."
+    },
+    "channels": {
+      "title": "Channels",
+      "all": "All Channels",
+      "whatsapp": "WhatsApp",
+      "instagram": "Instagram"
     }
   },
   "Contacts": {
