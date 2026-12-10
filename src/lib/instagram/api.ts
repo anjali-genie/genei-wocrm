@@ -9,7 +9,9 @@
  */
 
 export const IG_GRAPH_VERSION = process.env.INSTAGRAM_GRAPH_VERSION || 'v25.0'
-const IG_GRAPH = `https://graph.instagram.com/${IG_GRAPH_VERSION}`
+/** Overridable only for local testing against a mock server. */
+const IG_HOST = (process.env.INSTAGRAM_GRAPH_BASE || 'https://graph.instagram.com').replace(/\/$/, '')
+const IG_GRAPH = `${IG_HOST}/${IG_GRAPH_VERSION}`
 
 /** Meta caps DM text at 1000 bytes (UTF-8). */
 export const IG_MAX_TEXT_BYTES = 1000
@@ -218,7 +220,7 @@ export async function refreshLongLivedToken(
   token: string,
 ): Promise<{ access_token: string; expires_in: number }> {
   const url =
-    `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token` +
+    `${IG_HOST}/refresh_access_token?grant_type=ig_refresh_token` +
     `&access_token=${encodeURIComponent(token)}`
   const res = await fetch(url, { cache: 'no-store' })
   const json = (await res.json().catch(() => ({}))) as {
