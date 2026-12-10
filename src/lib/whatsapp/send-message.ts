@@ -43,6 +43,10 @@ import {
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import { ContactOptedOutError, optOutAllowsSend } from '@/lib/policy/opt-out';
 import { applyPendingMessageStatuses } from '@/lib/whatsapp/message-status-sync';
+import {
+  InstagramSendError,
+  sendInstagramToConversation,
+} from '@/lib/instagram/send';
 import type { MessageTemplate } from '@/types';
 import {
   resolveTemplateRow,
@@ -238,6 +242,27 @@ export async function sendMessageToConversation(
   }
 
   const contact = conversation.contact;
+
+  // Instagram DMs (migration 066) go out through the Instagram API.
+  if (conversation.channel === 'instagram') {
+    try {
+      return await sendInstagramToConversation(db, accountId, {
+        conversationId,
+        contactId: contact?.id,
+        igUserId: contact?.ig_user_id,
+        messageType,
+        contentText,
+        mediaUrl,
+        senderId,
+        replyToMessageId,
+      });
+    } catch (err) {
+      if (err instanceof InstagramSendError) {
+        throw new SendMessageError(err.code, err.message, err.status);
+      }
+      throw err;
+    }
+  }
 
   // Policy gate (migration 064): a contact who replied STOP is messaged
   // only if they wrote to us again within the last 24 hours. `*` and

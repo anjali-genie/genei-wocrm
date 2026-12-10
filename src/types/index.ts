@@ -119,6 +119,9 @@ export interface Contact {
   /** WhatsApp username without the leading @. Display only: usernames
    *  are user-changeable, so they must never key a contact. */
   wa_username?: string | null;
+  /** Instagram-scoped id (migration 066) — set for contacts who DM'd on Instagram. */
+  ig_user_id?: string | null;
+  ig_username?: string | null;
   name?: string;
   email?: string;
   company?: string;
@@ -203,6 +206,8 @@ export interface Conversation {
   ai_autoreply_disabled?: boolean;
   ai_reply_count?: number;
   ai_handoff_summary?: string | null;
+  /** Which app the chat is on (migration 066). Missing = WhatsApp. */
+  channel?: 'whatsapp' | 'instagram';
 }
 
 // ============================================================
