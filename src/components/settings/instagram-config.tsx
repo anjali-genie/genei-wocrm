@@ -17,6 +17,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { SettingsPanelHead } from "./settings-panel-head";
+import { InstagramAutoReplies } from "./instagram-auto-replies";
+import { InstagramIceBreakers } from "./instagram-ice-breakers";
 
 interface Status {
   connected: boolean;
@@ -25,6 +27,7 @@ interface Status {
     username: string | null;
     connected_at: string | null;
     token_expires_at: string | null;
+    ice_breakers?: Array<{ question: string; answer?: string | null }> | null;
   } | null;
   webhook_ready: boolean;
   migration_missing?: boolean;
@@ -177,11 +180,22 @@ export function InstagramConfig() {
         </CardContent>
       </Card>
 
+      {status?.connected && cfg && (
+        <>
+          <InstagramAutoReplies canEdit={canEditSettings} />
+          <InstagramIceBreakers
+            key={cfg.ig_user_id}
+            initial={cfg.ice_breakers ?? []}
+            canEdit={canEditSettings}
+          />
+        </>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-foreground">{t("webhookTitle")}</CardTitle>
           <CardDescription className="text-muted-foreground">
-            {t("webhookDesc")}
+            {t("webhookDescAll")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">

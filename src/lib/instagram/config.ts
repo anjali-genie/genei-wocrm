@@ -11,6 +11,13 @@ export interface InstagramConfigRow {
   access_token: string
   token_expires_at: string | null
   status: 'connected' | 'disconnected'
+  /** Migration 067. Max 4; `answer` is sent automatically when tapped. */
+  ice_breakers?: IceBreaker[] | null
+}
+
+export interface IceBreaker {
+  question: string
+  answer?: string | null
 }
 
 export interface LoadedInstagramConfig extends InstagramConfigRow {

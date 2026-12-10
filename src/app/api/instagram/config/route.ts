@@ -36,7 +36,7 @@ export async function GET() {
     const { accountId } = await getCurrentAccount()
     const { data, error } = await supabaseAdmin()
       .from('instagram_config')
-      .select('ig_user_id, username, status, connected_at, token_expires_at')
+      .select('ig_user_id, username, status, connected_at, token_expires_at, ice_breakers')
       .eq('account_id', accountId)
       .maybeSingle()
     if (error && error.code !== 'PGRST205' && error.code !== '42P01') {

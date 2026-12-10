@@ -62,7 +62,7 @@ import {
   templateNamesInMessages,
 } from "@/lib/whatsapp/template-message-view";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
-import { ChannelBadge } from "@/components/inbox/channel-badge";
+import { AdReferralBadge, ChannelBadge } from "@/components/inbox/channel-badge";
 import { resolveAssignmentResult } from "@/lib/inbox/assignment";
 import {
   businessReactionOn,
@@ -1048,6 +1048,7 @@ export function MessageThread({
             <h2 className="flex items-center gap-1.5 truncate text-sm font-semibold text-foreground">
               <span className="truncate">{displayName}</span>
               {conversation?.channel === "instagram" && <ChannelBadge />}
+              <AdReferralBadge referral={conversation?.referral} />
             </h2>
             <p className="truncate text-xs text-muted-foreground">
               {contactHandle(contact)}

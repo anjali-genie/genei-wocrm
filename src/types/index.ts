@@ -208,6 +208,17 @@ export interface Conversation {
   ai_handoff_summary?: string | null;
   /** Which app the chat is on (migration 066). Missing = WhatsApp. */
   channel?: 'whatsapp' | 'instagram';
+  /** Ad that opened the chat (migration 067), e.g. click-to-Instagram ads. */
+  referral?: {
+    source?: string | null;
+    type?: string | null;
+    ad_id?: string | null;
+    ref?: string | null;
+    ad_title?: string | null;
+    photo_url?: string | null;
+    video_url?: string | null;
+    at?: string;
+  } | null;
 }
 
 // ============================================================

@@ -63,10 +63,21 @@ export function fetchMe(token: string): Promise<IgMe> {
   return igFetch<IgMe>(`${IG_GRAPH}/me?fields=user_id,username,name`, token)
 }
 
-/** Turn on DM webhooks for this account (idempotent at Meta). */
+/**
+ * Webhook fields this CRM handles: DMs, comments (comment → DM),
+ * ice-breaker taps (postbacks) and ad referrals.
+ */
+export const IG_SUBSCRIBED_FIELDS = [
+  'messages',
+  'comments',
+  'messaging_postbacks',
+  'messaging_referral',
+] as const
+
+/** Turn on webhooks for this account (idempotent at Meta). */
 export async function subscribeToMessages(token: string): Promise<void> {
   await igFetch(
-    `${IG_GRAPH}/me/subscribed_apps?subscribed_fields=messages`,
+    `${IG_GRAPH}/me/subscribed_apps?subscribed_fields=${IG_SUBSCRIBED_FIELDS.join(',')}`,
     token,
     { method: 'POST' },
   )
@@ -89,26 +100,117 @@ export async function fetchProfile(token: string, igsid: string): Promise<IgProf
   }
 }
 
+/** Meta caps: 13 quick replies, 20 characters per title. */
+export const IG_MAX_QUICK_REPLIES = 13
+export const IG_QUICK_REPLY_TITLE_MAX = 20
+
 export type IgOutbound =
   | { kind: 'text'; text: string }
   | { kind: 'image' | 'video' | 'audio' | 'file'; url: string }
+  | {
+      kind: 'quick_replies'
+      text: string
+      options: Array<{ title: string; payload: string }>
+    }
+
+/** Who receives the DM: a user (IGSID), or the author of a comment (private reply). */
+export type IgRecipient = string | { comment_id: string }
+
+export function toIgMessageBody(msg: IgOutbound): Record<string, unknown> {
+  if (msg.kind === 'text') return { text: msg.text }
+  if (msg.kind === 'quick_replies') {
+    return {
+      text: msg.text,
+      quick_replies: msg.options.slice(0, IG_MAX_QUICK_REPLIES).map((o) => ({
+        content_type: 'text',
+        title: o.title.slice(0, IG_QUICK_REPLY_TITLE_MAX),
+        payload: o.payload,
+      })),
+    }
+  }
+  return { attachment: { type: msg.kind, payload: { url: msg.url } } }
+}
 
 /** Sends one DM; returns Meta's message id (mid). */
 export async function sendDirectMessage(
   token: string,
-  recipientIgsid: string,
+  recipient: IgRecipient,
   msg: IgOutbound,
 ): Promise<string> {
-  const message =
-    msg.kind === 'text'
-      ? { text: msg.text }
-      : { attachment: { type: msg.kind, payload: { url: msg.url } } }
   const res = await igFetch<{ message_id?: string }>(`${IG_GRAPH}/me/messages`, token, {
     method: 'POST',
-    body: { recipient: { id: recipientIgsid }, message },
+    body: {
+      recipient: typeof recipient === 'string' ? { id: recipient } : recipient,
+      message: toIgMessageBody(msg),
+    },
   })
   if (!res.message_id) throw new InstagramApiError('Instagram returned no message id')
   return res.message_id
+}
+
+/** Public reply under a comment. Returns the new comment id. */
+export async function replyToComment(
+  token: string,
+  commentId: string,
+  text: string,
+): Promise<string | null> {
+  const res = await igFetch<{ id?: string }>(
+    `${IG_GRAPH}/${encodeURIComponent(commentId)}/replies`,
+    token,
+    { method: 'POST', body: { message: text } },
+  )
+  return res.id ?? null
+}
+
+export interface IgMedia {
+  id: string
+  caption?: string
+  media_type?: string
+  media_product_type?: string
+  thumbnail_url?: string
+  media_url?: string
+  permalink?: string
+  timestamp?: string
+}
+
+/** The account's latest posts / reels, for picking one in a comment rule. */
+export async function listRecentMedia(token: string, limit = 25): Promise<IgMedia[]> {
+  const res = await igFetch<{ data?: IgMedia[] }>(
+    `${IG_GRAPH}/me/media?fields=id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp&limit=${limit}`,
+    token,
+  )
+  return res.data ?? []
+}
+
+/** Meta allows at most 4 ice breakers, 80 characters each. */
+export const IG_MAX_ICE_BREAKERS = 4
+
+/** Sets (or, with an empty list, removes) the DM ice-breaker questions. */
+export async function setIceBreakers(
+  token: string,
+  questions: Array<{ question: string; payload: string }>,
+): Promise<void> {
+  if (questions.length === 0) {
+    await igFetch(`${IG_GRAPH}/me/messenger_profile`, token, {
+      method: 'DELETE',
+      body: { fields: ['ice_breakers'], platform: 'instagram' },
+    })
+    return
+  }
+  await igFetch(`${IG_GRAPH}/me/messenger_profile`, token, {
+    method: 'POST',
+    body: {
+      platform: 'instagram',
+      ice_breakers: [
+        {
+          locale: 'default',
+          call_to_actions: questions
+            .slice(0, IG_MAX_ICE_BREAKERS)
+            .map((q) => ({ question: q.question.slice(0, 80), payload: q.payload })),
+        },
+      ],
+    },
+  })
 }
 
 /** Long-lived tokens last 60 days and can be refreshed once 24h old. */

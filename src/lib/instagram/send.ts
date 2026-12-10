@@ -93,7 +93,7 @@ export async function sendInstagramToConversation(
         sender_id: input.senderId ?? null,
         content_type: input.messageType,
         content_text: text,
-        media_url: outbound.kind === 'text' ? null : outbound.url,
+        media_url: 'url' in outbound ? outbound.url : null,
         message_id: mid,
         status: 'sent',
         reply_to_message_id: input.replyToMessageId || null,

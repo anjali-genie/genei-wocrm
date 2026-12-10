@@ -105,3 +105,141 @@ describe('needsTokenRefresh', () => {
     expect(needsTokenRefresh('2026-12-01T00:00:00Z', now)).toBe(false)
   })
 })
+
+// ---------------------------------------------------------------
+// Migration 067 features
+// ---------------------------------------------------------------
+import { collectIgItems, fillReplyText, matchCommentRule, type AutoReplyRule } from './inbound'
+import { buttonsToQuickReplies, instagramRecipient, listToQuickReplies } from './bot-send'
+import { toIgMessageBody } from './api'
+import { cleanRule } from './rules'
+
+describe('new Instagram events', () => {
+  const base = { sender: { id: CUSTOMER }, recipient: { id: BIZ }, timestamp: 1765350000000 }
+
+  it('quick-reply tap carries the button id', () => {
+    const p = parseIgMessagingEvent({ ...base, message: { mid: 'q1', text: 'Buy', quick_reply: { payload: 'buy' } } }, BIZ)
+    expect(p).toMatchObject({ type: 'message', replyId: 'buy', botText: 'Buy' })
+  })
+
+  it('ice-breaker tap is a postback with the question as text', () => {
+    const p = parseIgMessagingEvent({ ...base, postback: { mid: 'p1', title: 'Price of 3BHK?', payload: 'ice_0' } }, BIZ)
+    expect(p).toMatchObject({ type: 'postback', mid: 'p1', text: 'Price of 3BHK?', replyId: 'ice_0' })
+  })
+
+  it('story mention and story reply are recognised', () => {
+    const mention = parseIgMessagingEvent(
+      { ...base, message: { mid: 's1', attachments: [{ type: 'story_mention', payload: { url: 'https://cdn/story' } }] } },
+      BIZ,
+    )
+    expect(mention).toMatchObject({ story: 'mention', botText: '' })
+    expect(mention?.text).toContain('Mentioned you in their story')
+    const reply = parseIgMessagingEvent(
+      { ...base, message: { mid: 's2', text: 'Nice flat!', reply_to: { story: { url: 'https://cdn/s', id: '9' } } } },
+      BIZ,
+    )
+    expect(reply).toMatchObject({ story: 'reply', botText: 'Nice flat!', text: '↩️ Replied to your story: Nice flat!' })
+  })
+
+  it('ad referral is kept, with or without a message', () => {
+    const referral = { source: 'ADS', type: 'OPEN_THREAD', ad_id: '123', ads_context_data: { ad_title: 'Saket 3BHK' } }
+    const onlyRef = parseIgMessagingEvent({ ...base, referral }, BIZ)
+    expect(onlyRef).toMatchObject({ type: 'referral', mid: null, referral: { ad_id: '123', ad_title: 'Saket 3BHK' } })
+    const withMsg = parseIgMessagingEvent({ ...base, message: { mid: 'r1', text: 'Hi', referral } }, BIZ)
+    expect(withMsg?.referral?.ad_title).toBe('Saket 3BHK')
+  })
+
+  it('collects comment changes', () => {
+    const items = collectIgItems({
+      object: 'instagram',
+      entry: [{ id: BIZ, changes: [{ field: 'comments', value: { id: 'c1', text: 'price?', from: { id: CUSTOMER } } }] }],
+    })
+    expect(items).toEqual([{ businessId: BIZ, kind: 'comment', comment: { id: 'c1', text: 'price?', from: { id: CUSTOMER } } }])
+  })
+})
+
+describe('matchCommentRule', () => {
+  const rule = (over: Partial<AutoReplyRule>): AutoReplyRule => ({
+    id: Math.random().toString(36),
+    kind: 'comment',
+    keywords: [],
+    media_id: null,
+    dm_text: 'x',
+    public_reply_text: null,
+    enabled: true,
+    ...over,
+  })
+  const catchAll = rule({ id: 'all' })
+  const keyword = rule({ id: 'kw', keywords: ['Price', 'details'] })
+  const post = rule({ id: 'post', media_id: 'M1' })
+  const off = rule({ id: 'off', keywords: ['price'], media_id: 'M1', enabled: false })
+
+  it('most specific rule wins', () => {
+    const rules = [catchAll, keyword, post, off]
+    expect(matchCommentRule(rules, { text: 'what is the PRICE', mediaId: 'M2' })?.id).toBe('kw')
+    expect(matchCommentRule(rules, { text: 'wow', mediaId: 'M1' })?.id).toBe('post')
+    expect(matchCommentRule(rules, { text: 'wow', mediaId: 'M2' })?.id).toBe('all')
+  })
+  it('no match without a catch-all', () => {
+    expect(matchCommentRule([keyword], { text: 'nice', mediaId: null })).toBeNull()
+  })
+})
+
+describe('fillReplyText', () => {
+  it('fills name and username', () => {
+    expect(fillReplyText('Hi {name}, {username}', { name: 'Riya', username: 'riya.k' })).toBe('Hi Riya, @riya.k')
+    expect(fillReplyText('Hi {name}', {})).toBe('Hi there')
+  })
+})
+
+describe('bots on Instagram', () => {
+  it('only Instagram-only contacts go to Instagram', () => {
+    expect(instagramRecipient({ phone: '', ig_user_id: 'ig1' })).toBe('ig1')
+    expect(instagramRecipient({ phone: '9198', ig_user_id: 'ig1' })).toBeNull()
+    expect(instagramRecipient({ phone: '9198' })).toBeNull()
+  })
+  it('buttons become quick replies with the button id as payload', () => {
+    const out = buttonsToQuickReplies({
+      bodyText: 'How can we help?',
+      headerText: 'Genie',
+      footerText: 'Tap below',
+      buttons: [{ id: 'buy', title: '🏡 Buy property' }, { id: 'rent', title: '🔑 Rent property' }],
+    })
+    expect(out).toEqual({
+      kind: 'quick_replies',
+      text: 'Genie\n\nHow can we help?\n\nTap below',
+      options: [{ title: '🏡 Buy property', payload: 'buy' }, { title: '🔑 Rent property', payload: 'rent' }],
+    })
+    expect(toIgMessageBody(out)).toMatchObject({
+      text: 'Genie\n\nHow can we help?\n\nTap below',
+      quick_replies: [{ content_type: 'text', title: '🏡 Buy property', payload: 'buy' }, expect.anything()],
+    })
+  })
+  it('list rows become quick replies; descriptions go into the text', () => {
+    const out = listToQuickReplies({
+      bodyText: 'Pick a topic',
+      sections: [{ rows: [{ id: 'h', title: 'Hours', description: '9–6' }, { id: 'p', title: 'Pricing' }] }],
+    })
+    expect(out).toMatchObject({ text: 'Pick a topic\n\n• Hours — 9–6', options: [{ payload: 'h' }, { payload: 'p' }] })
+  })
+  it('caps quick replies at 13 and titles at 20 chars', () => {
+    const body = toIgMessageBody({
+      kind: 'quick_replies',
+      text: 't',
+      options: Array.from({ length: 20 }, (_, i) => ({ title: `Option number ${i} long title`, payload: `${i}` })),
+    }) as { quick_replies: Array<{ title: string }> }
+    expect(body.quick_replies).toHaveLength(13)
+    expect(body.quick_replies[0].title.length).toBe(20)
+  })
+})
+
+describe('cleanRule', () => {
+  it('validates and normalises', () => {
+    expect(cleanRule({ kind: 'nope', dm_text: 'x' }, false)).toHaveProperty('error')
+    expect(cleanRule({ kind: 'comment', dm_text: '  ' }, false)).toHaveProperty('error')
+    expect(cleanRule({ kind: 'comment', dm_text: 'Hi', keywords: ' price , ,details ', media_id: '' }, false)).toEqual({
+      row: { kind: 'comment', dm_text: 'Hi', keywords: ['price', 'details'], media_id: null },
+    })
+    expect(cleanRule({ enabled: false }, true)).toEqual({ row: { enabled: false } })
+  })
+})
