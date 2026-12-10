@@ -1026,8 +1026,11 @@ export function MessageThread({
     <div className={cn("flex min-w-0 flex-1 flex-col", DOODLE_BG_CLASSES)}>
       {/* Header — solid card surface sits on top of the doodle so the
           name/avatar/dropdowns stay legible. */}
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-card px-3 py-3 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+      {/* @container: the thread column can be narrow even on a wide
+          screen (channels + list + contact panel), so the header adapts
+          to its own width, not the window's. */}
+      <div className="@container flex items-center justify-between gap-2 border-b border-border bg-card px-3 py-3 sm:px-4">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           {/* Back-to-list button — mobile only. Hidden on lg+ where the
               conversation list is always visible next to the thread. */}
           {onBack && (
@@ -1043,28 +1046,29 @@ export function MessageThread({
           <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground">
             {displayName.charAt(0).toUpperCase()}
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 overflow-hidden">
             <h2 className="flex items-center gap-1.5 truncate text-sm font-semibold text-foreground">
               <span className="truncate">{displayName}</span>
               {conversation?.channel === "instagram" && <ChannelBadge />}
               <AdReferralBadge referral={conversation?.referral} />
             </h2>
-            {/* Handle + session timer on one line under the name: it
-                truncates instead of running into the Status/Assign
-                buttons when the thread column is narrow. */}
+            {/* Session timer, then the handle, under the name. Both stay
+                inside this block (overflow-hidden) so they can never run
+                into the Status / Assign buttons; the handle only shows
+                when the header is wide enough. */}
             <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="truncate">{contactHandle(contact)}</span>
               {sessionInfo.remaining && (
                 <span
                   className={cn(
-                    "inline-flex flex-shrink-0 items-center gap-1 whitespace-nowrap text-[10px]",
+                    "inline-flex min-w-0 items-center gap-1 text-[10px]",
                     sessionInfo.expired ? "text-red-400" : "text-primary"
                   )}
                 >
-                  <Clock className="h-3 w-3" />
-                  {sessionInfo.remaining}
+                  <Clock className="h-3 w-3 flex-shrink-0" />
+                  <span className="truncate">{sessionInfo.remaining}</span>
                 </span>
               )}
+              <span className="hidden truncate @md:inline">{contactHandle(contact)}</span>
             </p>
           </div>
         </div>
@@ -1153,7 +1157,7 @@ export function MessageThread({
               )}
             >
               <UserPlus className="h-3 w-3" />
-              <span className="hidden sm:inline">{assignLabel}</span>
+              <span className="hidden @lg:inline">{assignLabel}</span>
               <ChevronDown className="h-3 w-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
