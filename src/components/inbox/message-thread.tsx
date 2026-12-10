@@ -114,6 +114,8 @@ interface MessageThreadProps {
    * keep working.
    */
   resyncToken?: number;
+  /** Empty state's "View unread chats" button (WATI-style). */
+  onViewUnread?: () => void;
   /**
    * Fired by the manual-refresh button in the thread header. The parent
    * typically bumps the same `resyncToken` it controls — this gives the
@@ -187,6 +189,7 @@ export function MessageThread({
   onAssignChange,
   onBack,
   resyncToken = 0,
+  onViewUnread,
   onRefresh,
   contactPanelOpen,
   onToggleContactPanel,
@@ -1052,6 +1055,16 @@ export function MessageThread({
         <p className="mt-1 text-xs text-muted-foreground">
           {t("selectConversationHint")}
         </p>
+        {onViewUnread && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onViewUnread}
+            className="mt-4 border-primary/50 text-primary hover:bg-primary/10"
+          >
+            {t("viewUnreadChats")}
+          </Button>
+        )}
       </div>
     );
   }

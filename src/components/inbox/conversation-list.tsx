@@ -8,12 +8,20 @@ import {
   normalizeConversations,
 } from "@/lib/inbox/conversations";
 import { useAuth } from "@/hooks/use-auth";
-import { applyInboxFilter, type InboxFilter } from "@/lib/inbox/inbox-filters";
+import {
+  INBOX_CHIPS,
+  INBOX_VIEWS,
+  applyViewAndChip,
+  countChats,
+  type InboxChip,
+  type InboxView,
+} from "@/lib/inbox/inbox-filters";
+import { loadChatLabels, type ChatLabels } from "@/lib/inbox/chat-labels";
 import { filterByChannel, type InboxChannel } from "@/lib/inbox/channels";
 import { ChannelPills } from "@/components/inbox/channels-panel";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
-import { Search, ChevronDown, X } from "lucide-react";
+import { Bot, Megaphone, Search, ChevronDown, X } from "lucide-react";
 import { ChannelBadge } from "@/components/inbox/channel-badge";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { formatDistanceToNow } from "date-fns";
@@ -41,7 +49,13 @@ interface ConversationListProps {
    * or the tab was throttled. Optional so existing callers keep working.
    */
   resyncToken?: number;
-  initialFilter?: InboxFilter;
+  /** Left "view" (All chats, Assigned to me, …) — owned by the page so
+   *  the Channels column can show it too. */
+  view?: InboxView;
+  onViewChange?: (view: InboxView) => void;
+  /** Quick filter chip above the list (All / Open / Unread / …). */
+  chip?: InboxChip;
+  onChipChange?: (chip: InboxChip) => void;
   /** Channel picked in the Inbox's Channels panel (default: all). */
   channel?: InboxChannel;
   onChannelChange?: (channel: InboxChannel) => void;
@@ -61,7 +75,10 @@ export function ConversationList({
   conversations,
   onConversationsLoaded,
   resyncToken = 0,
-  initialFilter = "all",
+  view: viewProp,
+  onViewChange,
+  chip: chipProp,
+  onChipChange,
   channel = "all",
   onChannelChange,
   unreadByChannel,
@@ -69,20 +86,17 @@ export function ConversationList({
   const t = useTranslations("Inbox.conversationList");
   const { user } = useAuth();
   
-  const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(() => [
-    { label: t("filterAll"), value: "all" },
-    { label: t("filterMine"), value: "mine" },
-    { label: t("filterUnread"), value: "unread" },
-    { label: t("filterWaiting"), value: "waiting" },
-    { label: t("filterUnassigned"), value: "unassigned" },
-    { label: t("filterExpiring"), value: "expiring" },
-    { label: t("filterOpen"), value: "open" },
-    { label: t("filterPending"), value: "pending" },
-    { label: t("filterClosed"), value: "closed" },
-  ], [t]);
+  const tv = useTranslations("Inbox.views");
+  const tc = useTranslations("Inbox.chips");
 
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<InboxFilter>(initialFilter);
+  // Controlled by the page when it passes view/chip; local otherwise.
+  const [localView, setLocalView] = useState<InboxView>("all");
+  const [localChip, setLocalChip] = useState<InboxChip>("all");
+  const view = viewProp ?? localView;
+  const chip = chipProp ?? localChip;
+  const setView = onViewChange ?? setLocalView;
+  const setChip = onChipChange ?? setLocalChip;
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -183,7 +197,7 @@ export function ConversationList({
   }, [tags]);
 
   const filtered = useMemo(() => {
-    let result = applyInboxFilter(filterByChannel(conversations, channel), filter, now, user?.id);
+    let result = applyViewAndChip(filterByChannel(conversations, channel), view, chip, now, user?.id);
 
     // Contact-based filters (tags via OR logic, exact company match).
     if (selectedTagIds.length > 0 || selectedCompany !== null) {
@@ -212,7 +226,36 @@ export function ConversationList({
     }
 
     return result;
-  }, [conversations, channel, filter, now, search, selectedTagIds, selectedCompany, user?.id]);
+  }, [conversations, channel, view, chip, now, search, selectedTagIds, selectedCompany, user?.id]);
+
+  const counts = useMemo(() => countChats(filtered), [filtered]);
+
+  // "Campaign" / "Bot" labels on each chat (best-effort, refreshed when
+  // the set of chats changes or the parent forces a resync).
+  const [labels, setLabels] = useState<Map<string, ChatLabels>>(() => new Map());
+  const labelKey = useMemo(
+    () => conversations.map((c) => c.id).sort().join(","),
+    [conversations],
+  );
+  const convRefs = useRef(conversations);
+  useEffect(() => {
+    convRefs.current = conversations;
+  });
+  useEffect(() => {
+    if (!labelKey) return;
+    let cancelled = false;
+    void loadChatLabels(
+      createClient(),
+      convRefs.current.map((c) => ({ id: c.id, contact_id: c.contact_id })),
+    )
+      .then((m) => {
+        if (!cancelled) setLabels(m);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [labelKey, resyncToken]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
@@ -241,7 +284,6 @@ export function ConversationList({
     [onSelect]
   );
 
-  const activeFilter = FILTER_OPTIONS.find((o) => o.value === filter);
 
   return (
     // w-full on mobile so the list occupies the whole viewport when it's
@@ -265,28 +307,49 @@ export function ConversationList({
           />
         </div>
 
+        {/* Quick chips, like WATI: All / Open / Unread / Unreplied / Pending. */}
+        <div role="tablist" aria-label={t("quickFilters")} className="flex flex-wrap gap-1">
+          {INBOX_CHIPS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              role="tab"
+              aria-selected={chip === c}
+              onClick={() => setChip(c)}
+              className={cn(
+                "inline-flex h-6 items-center rounded-full border px-2.5 text-[11px] transition-colors",
+                chip === c
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {tc(c)}
+            </button>
+          ))}
+        </div>
+
         <div className="flex flex-wrap items-center gap-1">
+          {/* View picker — narrow screens only; wide screens list the
+              views in the Channels column. */}
           <DropdownMenu>
-            <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted">
-                {activeFilter?.label ?? t("filterAll")}
+            <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted xl:hidden">
+                {tv(view)}
                 <ChevronDown className="h-3 w-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="start"
               className="border-border bg-popover"
             >
-              {FILTER_OPTIONS.map((opt) => (
+              {INBOX_VIEWS.map((v) => (
                 <DropdownMenuItem
-                  key={opt.value}
-                  onClick={() => setFilter(opt.value)}
+                  key={v}
+                  onClick={() => setView(v)}
                   className={cn(
                     "text-sm",
-                    filter === opt.value
-                      ? "text-primary"
-                      : "text-popover-foreground"
+                    view === v ? "text-primary" : "text-popover-foreground"
                   )}
                 >
-                  {opt.label}
+                  {tv(v)}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -419,6 +482,13 @@ export function ConversationList({
         )}
       </div>
 
+      {/* "12 chats · 3 unread" for what's shown, like WATI. */}
+      {!loading && (
+        <p className="border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground">
+          {t("chatCount", { total: counts.total, unread: counts.unread })}
+        </p>
+      )}
+
       {/* Conversation Items.
           `min-h-0` is load-bearing: a flex child defaults to
           min-height:auto, so without it this ScrollArea grows to fit
@@ -442,6 +512,7 @@ export function ConversationList({
                 conversation={conv}
                 isActive={conv.id === activeConversationId}
                 onSelect={handleSelect}
+                labels={labels.get(conv.id)}
                 t={t}
               />
             ))}
@@ -456,6 +527,7 @@ interface ConversationItemProps {
   conversation: Conversation;
   isActive: boolean;
   onSelect: (conversation: Conversation) => void;
+  labels?: ChatLabels;
   t: ReturnType<typeof useTranslations>;
 }
 
@@ -463,6 +535,7 @@ function ConversationItem({
   conversation,
   isActive,
   onSelect,
+  labels,
   t,
 }: ConversationItemProps) {
   const dateLocale = getDateLocale(useLocale());
@@ -514,6 +587,22 @@ function ConversationItem({
           </span>
           <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
         </div>
+        {(labels?.campaign || labels?.bot) && (
+          <div className="mt-1 flex items-center gap-1">
+            {labels.campaign && (
+              <span className="inline-flex items-center gap-0.5 rounded bg-sky-500/15 px-1.5 py-px text-[10px] font-medium text-sky-400">
+                <Megaphone className="h-2.5 w-2.5" />
+                {t("labelCampaign")}
+              </span>
+            )}
+            {labels.bot && (
+              <span className="inline-flex items-center gap-0.5 rounded bg-violet-500/15 px-1.5 py-px text-[10px] font-medium text-violet-400">
+                <Bot className="h-2.5 w-2.5" />
+                {t("labelBot")}
+              </span>
+            )}
+          </div>
+        )}
         <div className="mt-0.5 flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted-foreground">
             {conversation.last_message_text || t("noMessagesYet")}

@@ -1,10 +1,32 @@
 "use client";
 
-import { AtSign, Inbox, MessageCircle } from "lucide-react";
+import {
+  AlarmClock,
+  Archive,
+  AtSign,
+  Inbox,
+  MessageCircle,
+  MessageCircleQuestion,
+  MessagesSquare,
+  UserCheck,
+  UserX,
+  Zap,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
 import { INBOX_CHANNELS, type InboxChannel } from "@/lib/inbox/channels";
+import { INBOX_VIEWS, type InboxView } from "@/lib/inbox/inbox-filters";
+
+const VIEW_ICONS: Record<InboxView, typeof Inbox> = {
+  all: MessagesSquare,
+  active: Zap,
+  mine: UserCheck,
+  unassigned: UserX,
+  waiting: MessageCircleQuestion,
+  expiring: AlarmClock,
+  closed: Archive,
+};
 
 const ICONS = { all: Inbox, whatsapp: MessageCircle, instagram: AtSign } as const;
 
@@ -14,13 +36,21 @@ interface ChannelPickerProps {
   unread: Record<InboxChannel, number>;
 }
 
-/** Left "Channels" column of the Inbox (wide screens). */
-export function ChannelsPanel({ value, onChange, unread }: ChannelPickerProps) {
+/** Left "Channels" column of the Inbox (wide screens), with the chat
+ *  views (All chats, Assigned to me, …) under it, like WATI. */
+export function ChannelsPanel({
+  value,
+  onChange,
+  unread,
+  view,
+  onViewChange,
+}: ChannelPickerProps & { view?: InboxView; onViewChange?: (view: InboxView) => void }) {
   const t = useTranslations("Inbox.channels");
+  const tv = useTranslations("Inbox.views");
   return (
     <nav
       aria-label={t("title")}
-      className="flex h-full w-52 shrink-0 flex-col gap-1 border-r border-border bg-card p-3"
+      className="flex h-full w-52 shrink-0 flex-col gap-1 overflow-y-auto border-r border-border bg-card p-3"
     >
       <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
         {t("title")}
@@ -57,6 +87,33 @@ export function ChannelsPanel({ value, onChange, unread }: ChannelPickerProps) {
           </button>
         );
       })}
+
+      {view && onViewChange && (
+        <>
+          <div className="my-2 border-t border-border" />
+          {INBOX_VIEWS.map((v) => {
+            const Icon = VIEW_ICONS[v];
+            const active = view === v;
+            return (
+              <button
+                key={v}
+                type="button"
+                onClick={() => onViewChange(v)}
+                aria-current={active ? "true" : undefined}
+                className={cn(
+                  "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                  active
+                    ? "bg-primary/10 font-medium text-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <Icon className="size-4 shrink-0" />
+                <span className="flex-1 truncate text-left">{tv(v)}</span>
+              </button>
+            );
+          })}
+        </>
+      )}
     </nav>
   );
 }
