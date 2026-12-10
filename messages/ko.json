@@ -335,6 +335,7 @@
     "conversationList": {
       "searchPlaceholder": "대화 검색...",
       "filterAll": "전체",
+      "filterMine": "나에게 배정됨",
       "filterUnread": "읽지 않음",
       "filterWaiting": "답장 대기",
       "filterUnassigned": "미배정",
@@ -386,7 +387,10 @@
       "assigneeNoLongerMember": "해당 팀원은 더 이상 이 계정의 멤버가 아닙니다",
       "networkError": "네트워크 오류",
       "documentFallback": "문서",
-      "you": "나"
+      "you": "나",
+      "noteBy": "{name}의 메모 · 팀만 볼 수 있음",
+      "teammate": "팀원",
+      "noteFailed": "메모를 저장하지 못했습니다"
     },
     "sessionTimer": {
       "expired": "만료됨",
@@ -443,7 +447,13 @@
       "uploadFailed": "업로드에 실패했습니다.",
       "igSessionExpiredHint": "Waiting for {name} to message you. Instagram lets you reply for 24 hours after their last message, so you can reply as soon as they write.",
       "igTheCustomer": "the customer",
-      "igSessionExpiredPlaceholder": "Waiting for their message on Instagram"
+      "igSessionExpiredPlaceholder": "Waiting for their message on Instagram",
+      "replyOrNote": "답장 또는 비공개 메모",
+      "modeReply": "답장",
+      "modeNote": "메모",
+      "notePlaceholder": "팀을 위한 메모를 작성하세요 — 고객에게는 보이지 않습니다",
+      "saveNote": "메모 저장",
+      "noteHint": "메모는 팀만 볼 수 있습니다. 연락처 패널에도 표시됩니다."
     },
     "bubble": {
       "photo": "사진",
@@ -546,6 +556,18 @@
       "all": "All Channels",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram"
+    },
+    "aiSummary": {
+      "generate": "AI 요약 생성",
+      "generating": "요약 중…",
+      "title": "AI 요약",
+      "refresh": "다시 요약",
+      "close": "닫기",
+      "saveAsNote": "팀 메모로 저장",
+      "noteTitle": "AI 요약:",
+      "saved": "요약을 메모로 저장했습니다",
+      "failed": "요약을 만들지 못했습니다",
+      "notConfigured": "먼저 AI를 설정하세요: 왼쪽 메뉴의 AI 에이전트에서 AI 키를 추가하세요."
     }
   },
   "Contacts": {

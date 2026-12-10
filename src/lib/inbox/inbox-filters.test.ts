@@ -93,3 +93,23 @@ describe("applyInboxFilter", () => {
     expect(list.map((c) => c.id)).toEqual(before);
   });
 });
+
+describe("mine (Assigned to me)", () => {
+  const base = { unread_count: 0, last_inbound_at: null, last_reply_at: null } as unknown as Conversation;
+  const list = [
+    { ...base, id: "a", status: "open", assigned_agent_id: "me" },
+    { ...base, id: "b", status: "pending", assigned_agent_id: "me" },
+    { ...base, id: "c", status: "closed", assigned_agent_id: "me" },
+    { ...base, id: "d", status: "open", assigned_agent_id: "other" },
+    { ...base, id: "e", status: "open", assigned_agent_id: null },
+  ] as Conversation[];
+  it("shows my open and pending chats only", () => {
+    expect(applyInboxFilter(list, "mine", 0, "me").map((c) => c.id)).toEqual(["a", "b"]);
+  });
+  it("shows nothing when nobody is signed in", () => {
+    expect(applyInboxFilter(list, "mine", 0, null)).toEqual([]);
+  });
+  it("is a valid URL filter", () => {
+    expect(parseInboxFilter("mine")).toBe("mine");
+  });
+});

@@ -335,6 +335,7 @@
     "conversationList": {
       "searchPlaceholder": "Search conversations...",
       "filterAll": "All",
+      "filterMine": "Assigned to me",
       "filterUnread": "Unread",
       "filterWaiting": "Waiting for reply",
       "filterUnassigned": "Unassigned",
@@ -386,7 +387,10 @@
       "assigneeNoLongerMember": "That teammate is no longer a member of this account",
       "networkError": "network error",
       "documentFallback": "Document",
-      "you": "You"
+      "you": "You",
+      "noteBy": "Note by {name} · only your team sees this",
+      "teammate": "Teammate",
+      "noteFailed": "Could not save the note"
     },
     "sessionTimer": {
       "expired": "Expired",
@@ -443,7 +447,13 @@
       "uploadFailed": "Upload failed.",
       "igSessionExpiredHint": "Waiting for {name} to message you. Instagram lets you reply for 24 hours after their last message, so you can reply as soon as they write.",
       "igTheCustomer": "the customer",
-      "igSessionExpiredPlaceholder": "Waiting for their message on Instagram"
+      "igSessionExpiredPlaceholder": "Waiting for their message on Instagram",
+      "replyOrNote": "Reply or private note",
+      "modeReply": "Reply",
+      "modeNote": "Note",
+      "notePlaceholder": "Write a note for your team — the customer won’t see it",
+      "saveNote": "Save note",
+      "noteHint": "Only your team sees notes. They also appear in the contact panel."
     },
     "bubble": {
       "photo": "Photo",
@@ -546,6 +556,18 @@
       "all": "All Channels",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram"
+    },
+    "aiSummary": {
+      "generate": "Generate AI summary",
+      "generating": "Summarising…",
+      "title": "AI summary",
+      "refresh": "Summarise again",
+      "close": "Close",
+      "saveAsNote": "Save as team note",
+      "noteTitle": "AI summary:",
+      "saved": "Summary saved as a note",
+      "failed": "Could not create a summary",
+      "notConfigured": "Set up AI first: open AI Agents in the left menu and add your AI key."
     }
   },
   "Contacts": {

@@ -335,6 +335,7 @@
     "conversationList": {
       "searchPlaceholder": "Buscar conversaciones...",
       "filterAll": "Todas",
+      "filterMine": "Asignadas a mí",
       "filterUnread": "Sin leer",
       "filterWaiting": "Esperan respuesta",
       "filterUnassigned": "Sin asignar",
@@ -386,7 +387,10 @@
       "assigneeNoLongerMember": "Ese compañero ya no es miembro de esta cuenta",
       "networkError": "error de red",
       "documentFallback": "Documento",
-      "you": "Tú"
+      "you": "Tú",
+      "noteBy": "Nota de {name} · solo la ve tu equipo",
+      "teammate": "Compañero",
+      "noteFailed": "No se pudo guardar la nota"
     },
     "sessionTimer": {
       "expired": "Expirada",
@@ -443,7 +447,13 @@
       "uploadFailed": "Falló la carga.",
       "igSessionExpiredHint": "Waiting for {name} to message you. Instagram lets you reply for 24 hours after their last message, so you can reply as soon as they write.",
       "igTheCustomer": "the customer",
-      "igSessionExpiredPlaceholder": "Waiting for their message on Instagram"
+      "igSessionExpiredPlaceholder": "Waiting for their message on Instagram",
+      "replyOrNote": "Respuesta o nota privada",
+      "modeReply": "Responder",
+      "modeNote": "Nota",
+      "notePlaceholder": "Escribe una nota para tu equipo: el cliente no la verá",
+      "saveNote": "Guardar nota",
+      "noteHint": "Solo tu equipo ve las notas. También aparecen en el panel del contacto."
     },
     "bubble": {
       "photo": "Foto",
@@ -546,6 +556,18 @@
       "all": "All Channels",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram"
+    },
+    "aiSummary": {
+      "generate": "Generar resumen con IA",
+      "generating": "Resumiendo…",
+      "title": "Resumen con IA",
+      "refresh": "Resumir de nuevo",
+      "close": "Cerrar",
+      "saveAsNote": "Guardar como nota del equipo",
+      "noteTitle": "Resumen con IA:",
+      "saved": "Resumen guardado como nota",
+      "failed": "No se pudo crear el resumen",
+      "notConfigured": "Configura la IA primero: abre Agentes de IA en el menú izquierdo y añade tu clave."
     }
   },
   "Contacts": {
