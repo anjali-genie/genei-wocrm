@@ -245,3 +245,14 @@ describe('cleanRule', () => {
     expect(cleanRule({ enabled: false }, true)).toEqual({ row: { enabled: false } })
   })
 })
+
+import { stripWhatsAppFormatting } from './api'
+describe('stripWhatsAppFormatting', () => {
+  it('removes WhatsApp markers but keeps normal text', () => {
+    expect(stripWhatsAppFormatting('Welcome to *Genie* 🏡')).toBe('Welcome to Genie 🏡')
+    expect(stripWhatsAppFormatting('Which *area*? _quick_ ~old~ ```code```')).toBe('Which area? quick old code')
+    expect(stripWhatsAppFormatting('*Genie Realty* rocks')).toBe('Genie Realty rocks')
+    expect(stripWhatsAppFormatting('mail a_b@x.com, snake_case_name, 2*3*4 = 24')).toBe('mail a_b@x.com, snake_case_name, 2*3*4 = 24')
+    expect(stripWhatsAppFormatting('a * b * c')).toBe('a * b * c')
+  })
+})

@@ -118,11 +118,24 @@ export type IgOutbound =
 /** Who receives the DM: a user (IGSID), or the author of a comment (private reply). */
 export type IgRecipient = string | { comment_id: string }
 
+/**
+ * Instagram shows WhatsApp markup literally, so `*bold*`, `_italic_`,
+ * `~strike~` and ```mono``` lose their markers. Only markers that wrap a
+ * word are removed, so snake_case, a*b or emails stay untouched.
+ */
+export function stripWhatsAppFormatting(text: string): string {
+  return text
+    .replace(/```([\s\S]+?)```/g, '$1')
+    .replace(/(^|[^\w*])\*(?=\S)([^\n*]*?\S)\*(?![\w*])/g, '$1$2')
+    .replace(/(^|[^\w_])_(?=\S)([^\n_]*?\S)_(?![\w_])/g, '$1$2')
+    .replace(/(^|[^\w~])~(?=\S)([^\n~]*?\S)~(?![\w~])/g, '$1$2')
+}
+
 export function toIgMessageBody(msg: IgOutbound): Record<string, unknown> {
-  if (msg.kind === 'text') return { text: msg.text }
+  if (msg.kind === 'text') return { text: stripWhatsAppFormatting(msg.text) }
   if (msg.kind === 'quick_replies') {
     return {
-      text: msg.text,
+      text: stripWhatsAppFormatting(msg.text),
       quick_replies: msg.options.slice(0, IG_MAX_QUICK_REPLIES).map((o) => ({
         content_type: 'text',
         title: o.title.slice(0, IG_QUICK_REPLY_TITLE_MAX),
@@ -159,7 +172,7 @@ export async function replyToComment(
   const res = await igFetch<{ id?: string }>(
     `${IG_GRAPH}/${encodeURIComponent(commentId)}/replies`,
     token,
-    { method: 'POST', body: { message: text } },
+    { method: 'POST', body: { message: stripWhatsAppFormatting(text) } },
   )
   return res.id ?? null
 }
