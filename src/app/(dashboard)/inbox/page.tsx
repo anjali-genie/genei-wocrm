@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useCallback, useEffect, useRef } from "react";
+import { Suspense, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
@@ -12,6 +12,8 @@ import type { Conversation, Message, Contact, ConversationStatus } from "@/types
 import { useRealtime } from "@/hooks/use-realtime";
 import { ConversationList } from "@/components/inbox/conversation-list";
 import { parseInboxFilter } from "@/lib/inbox/inbox-filters";
+import { parseInboxChannel, unreadChatsByChannel, type InboxChannel } from "@/lib/inbox/channels";
+import { ChannelsPanel } from "@/components/inbox/channels-panel";
 import { MessageThread } from "@/components/inbox/message-thread";
 import { ContactSidebar } from "@/components/inbox/contact-sidebar";
 import { toast } from "sonner";
@@ -81,6 +83,12 @@ function InboxPageInner() {
    * below reconciles to the stored value right after mount instead.
    */
   const [contactPanelOpen, setContactPanelOpen] = useState(true);
+  // WATI-style "Channels": All / WhatsApp / Instagram. Seeded from
+  // `?channel=` so a link can open the Instagram inbox directly.
+  const [channel, setChannel] = useState<InboxChannel>(() =>
+    parseInboxChannel(searchParams.get("channel")),
+  );
+  const unreadByChannel = useMemo(() => unreadChatsByChannel(conversations), [conversations]);
   useEffect(() => {
     try {
       const stored = localStorage.getItem(CONTACT_PANEL_STORAGE_KEY);
@@ -601,6 +609,12 @@ function InboxPageInner() {
       )}
 
       <div className="flex flex-1 overflow-hidden">
+        {/* Channels column — wide screens only; narrower screens get the
+            same choice as pills at the top of the conversation list. */}
+        <div className="hidden xl:flex">
+          <ChannelsPanel value={channel} onChange={setChannel} unread={unreadByChannel} />
+        </div>
+
         {/* Left panel: Conversation list.
             Hidden on mobile when a conversation is selected so the
             thread can occupy the full width. Always visible on lg+. */}
@@ -617,6 +631,9 @@ function InboxPageInner() {
             onConversationsLoaded={handleConversationsLoaded}
             resyncToken={resyncToken}
             initialFilter={parseInboxFilter(searchParams.get("filter"))}
+            channel={channel}
+            onChannelChange={setChannel}
+            unreadByChannel={unreadByChannel}
           />
         </div>
 

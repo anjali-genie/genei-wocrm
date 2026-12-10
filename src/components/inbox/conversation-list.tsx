@@ -8,6 +8,8 @@ import {
   normalizeConversations,
 } from "@/lib/inbox/conversations";
 import { applyInboxFilter, type InboxFilter } from "@/lib/inbox/inbox-filters";
+import { filterByChannel, type InboxChannel } from "@/lib/inbox/channels";
+import { ChannelPills } from "@/components/inbox/channels-panel";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
 import { Search, ChevronDown, X } from "lucide-react";
@@ -39,6 +41,10 @@ interface ConversationListProps {
    */
   resyncToken?: number;
   initialFilter?: InboxFilter;
+  /** Channel picked in the Inbox's Channels panel (default: all). */
+  channel?: InboxChannel;
+  onChannelChange?: (channel: InboxChannel) => void;
+  unreadByChannel?: Record<InboxChannel, number>;
 }
 
 const STATUS_COLORS: Record<ConversationStatus, string> = {
@@ -55,6 +61,9 @@ export function ConversationList({
   onConversationsLoaded,
   resyncToken = 0,
   initialFilter = "all",
+  channel = "all",
+  onChannelChange,
+  unreadByChannel,
 }: ConversationListProps) {
   const t = useTranslations("Inbox.conversationList");
   
@@ -171,7 +180,7 @@ export function ConversationList({
   }, [tags]);
 
   const filtered = useMemo(() => {
-    let result = applyInboxFilter(conversations, filter, now);
+    let result = applyInboxFilter(filterByChannel(conversations, channel), filter, now);
 
     // Contact-based filters (tags via OR logic, exact company match).
     if (selectedTagIds.length > 0 || selectedCompany !== null) {
@@ -200,7 +209,7 @@ export function ConversationList({
     }
 
     return result;
-  }, [conversations, filter, now, search, selectedTagIds, selectedCompany]);
+  }, [conversations, channel, filter, now, search, selectedTagIds, selectedCompany]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
@@ -238,6 +247,11 @@ export function ConversationList({
     <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-80">
       {/* Search + Filter */}
       <div className="space-y-2 border-b border-border p-3">
+        {onChannelChange && unreadByChannel && (
+          <div className="xl:hidden">
+            <ChannelPills value={channel} onChange={onChannelChange} unread={unreadByChannel} />
+          </div>
+        )}
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
