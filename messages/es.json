@@ -349,7 +349,11 @@
       "clearAll": "Limpiar todo",
       "noConversations": "No se encontraron conversaciones",
       "noMessagesYet": "Aún no hay mensajes",
-      "unknown": "Desconocido"
+      "unknown": "Desconocido",
+      "quickFilters": "Filtros rápidos",
+      "chatCount": "{total, plural, one {# chat} other {# chats}} · {unread} sin leer",
+      "labelCampaign": "Campaña",
+      "labelBot": "Bot"
     },
     "messageThread": {
       "backToConversations": "Volver a las conversaciones",
@@ -390,7 +394,8 @@
       "you": "Tú",
       "noteBy": "Nota de {name} · solo la ve tu equipo",
       "teammate": "Compañero",
-      "noteFailed": "No se pudo guardar la nota"
+      "noteFailed": "No se pudo guardar la nota",
+      "viewUnreadChats": "Ver chats no leídos"
     },
     "sessionTimer": {
       "expired": "Expirada",
@@ -568,6 +573,22 @@
       "saved": "Resumen guardado como nota",
       "failed": "No se pudo crear el resumen",
       "notConfigured": "Configura la IA primero: abre Agentes de IA en el menú izquierdo y añade tu clave."
+    },
+    "views": {
+      "all": "Todos los chats",
+      "active": "Chats activos",
+      "mine": "Asignados a mí",
+      "unassigned": "Sin asignar",
+      "waiting": "Sin responder",
+      "expiring": "Ventana por cerrar",
+      "closed": "Cerrados"
+    },
+    "chips": {
+      "all": "Todos",
+      "open": "Abiertos",
+      "unread": "No leídos",
+      "waiting": "Sin responder",
+      "pending": "Pendientes"
     }
   },
   "Contacts": {

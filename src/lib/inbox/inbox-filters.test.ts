@@ -113,3 +113,32 @@ describe("mine (Assigned to me)", () => {
     expect(parseInboxFilter("mine")).toBe("mine");
   });
 });
+
+describe("WATI views + chips", async () => {
+  const { applyViewAndChip, parseInboxSelection, countChats } = await import("./inbox-filters");
+  const NOW = Date.parse("2026-12-10T12:00:00Z");
+  const base = { unread_count: 0, last_inbound_at: null, last_reply_at: null, assigned_agent_id: null } as unknown as Conversation;
+  const list = [
+    { ...base, id: "a", status: "open", last_inbound_at: "2026-12-10T10:00:00Z", unread_count: 2 },
+    { ...base, id: "b", status: "pending", last_inbound_at: "2026-12-08T10:00:00Z" },
+    { ...base, id: "c", status: "closed", last_inbound_at: "2026-12-10T11:00:00Z" },
+    { ...base, id: "d", status: "open", assigned_agent_id: "me", last_inbound_at: "2026-12-10T09:00:00Z" },
+  ] as Conversation[];
+  const ids = (cs: Conversation[]) => cs.map((c) => c.id);
+  it("Active chats = not closed, customer wrote in the last 24h", () => {
+    expect(ids(applyViewAndChip(list, "active", "all", NOW))).toEqual(["a", "d"]);
+  });
+  it("view and chip combine", () => {
+    expect(ids(applyViewAndChip(list, "active", "unread", NOW))).toEqual(["a"]);
+    expect(ids(applyViewAndChip(list, "mine", "open", NOW, "me"))).toEqual(["d"]);
+    expect(ids(applyViewAndChip(list, "all", "pending", NOW))).toEqual(["b"]);
+  });
+  it("old ?filter= links map to a view or a chip", () => {
+    expect(parseInboxSelection("waiting")).toEqual({ view: "waiting", chip: "all" });
+    expect(parseInboxSelection("unread")).toEqual({ view: "all", chip: "unread" });
+    expect(parseInboxSelection("nonsense")).toEqual({ view: "all", chip: "all" });
+  });
+  it("counts chats and unread", () => {
+    expect(countChats(list)).toEqual({ total: 4, unread: 1 });
+  });
+});

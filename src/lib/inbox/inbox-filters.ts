@@ -2,6 +2,7 @@ import type { Conversation, ConversationStatus } from "@/types";
 
 export const INBOX_FILTERS = [
   "all",
+  "active",
   "mine",
   "unread",
   "waiting",
@@ -49,6 +50,15 @@ export function applyInboxFilter(
   switch (filter) {
     case "all":
       return conversations;
+    case "active":
+      // WATI's "Active chats": the customer wrote within the last 24h,
+      // so a free-form reply is still allowed.
+      return conversations.filter(
+        (c) =>
+          c.status !== "closed" &&
+          !!c.last_inbound_at &&
+          now - new Date(c.last_inbound_at).getTime() < WINDOW_MS,
+      );
     case "mine":
       // Like WATI's "Assigned to me": my chats that are still being worked on.
       return currentUserId
@@ -65,4 +75,42 @@ export function applyInboxFilter(
     default:
       return conversations.filter((c) => c.status === (filter as ConversationStatus));
   }
+}
+
+// ------------------------------------------------------------------
+// WATI-style layout: a "view" (left list under Channels) combined with
+// a quick "chip" (row above the chats). Both use applyInboxFilter.
+// ------------------------------------------------------------------
+
+export const INBOX_VIEWS = ["all", "active", "mine", "unassigned", "waiting", "expiring", "closed"] as const;
+export type InboxView = (typeof INBOX_VIEWS)[number];
+
+export const INBOX_CHIPS = ["all", "open", "unread", "waiting", "pending"] as const;
+export type InboxChip = (typeof INBOX_CHIPS)[number];
+
+/** `?filter=` from old links/bookmarks → the view + chip it means. */
+export function parseInboxSelection(raw: string | null | undefined): { view: InboxView; chip: InboxChip } {
+  const f = parseInboxFilter(raw);
+  if ((INBOX_VIEWS as readonly string[]).includes(f)) return { view: f as InboxView, chip: "all" };
+  if ((INBOX_CHIPS as readonly string[]).includes(f)) return { view: "all", chip: f as InboxChip };
+  return { view: "all", chip: "all" };
+}
+
+/** The view, then the chip on top of it. */
+export function applyViewAndChip(
+  conversations: Conversation[],
+  view: InboxView,
+  chip: InboxChip,
+  now: number,
+  currentUserId?: string | null,
+): Conversation[] {
+  return applyInboxFilter(applyInboxFilter(conversations, view, now, currentUserId), chip, now, currentUserId);
+}
+
+/** "12 chats · 3 unread" numbers for the list header. */
+export function countChats(conversations: Conversation[]): { total: number; unread: number } {
+  return {
+    total: conversations.length,
+    unread: conversations.filter((c) => c.unread_count > 0).length,
+  };
 }

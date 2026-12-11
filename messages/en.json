@@ -349,7 +349,11 @@
       "clearAll": "Clear all",
       "noConversations": "No conversations found",
       "noMessagesYet": "No messages yet",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "quickFilters": "Quick filters",
+      "chatCount": "{total, plural, one {# chat} other {# chats}} · {unread} unread",
+      "labelCampaign": "Campaign",
+      "labelBot": "Bot"
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -390,7 +394,8 @@
       "you": "You",
       "noteBy": "Note by {name} · only your team sees this",
       "teammate": "Teammate",
-      "noteFailed": "Could not save the note"
+      "noteFailed": "Could not save the note",
+      "viewUnreadChats": "View unread chats"
     },
     "sessionTimer": {
       "expired": "Expired",
@@ -568,6 +573,22 @@
       "saved": "Summary saved as a note",
       "failed": "Could not create a summary",
       "notConfigured": "Set up AI first: open AI Agents in the left menu and add your AI key."
+    },
+    "views": {
+      "all": "All chats",
+      "active": "Active chats",
+      "mine": "Assigned to me",
+      "unassigned": "Unassigned",
+      "waiting": "Unreplied",
+      "expiring": "Reply window closing",
+      "closed": "Closed"
+    },
+    "chips": {
+      "all": "All",
+      "open": "Open",
+      "unread": "Unread",
+      "waiting": "Unreplied",
+      "pending": "Pending"
     }
   },
   "Contacts": {

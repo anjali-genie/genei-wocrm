@@ -11,7 +11,7 @@ import {
 import type { Conversation, Message, Contact, ConversationStatus } from "@/types";
 import { useRealtime } from "@/hooks/use-realtime";
 import { ConversationList } from "@/components/inbox/conversation-list";
-import { parseInboxFilter } from "@/lib/inbox/inbox-filters";
+import { parseInboxSelection, type InboxChip, type InboxView } from "@/lib/inbox/inbox-filters";
 import { parseInboxChannel, unreadChatsByChannel, type InboxChannel } from "@/lib/inbox/channels";
 import { ChannelsPanel } from "@/components/inbox/channels-panel";
 import { MessageThread } from "@/components/inbox/message-thread";
@@ -89,6 +89,14 @@ function InboxPageInner() {
     parseInboxChannel(searchParams.get("channel")),
   );
   const unreadByChannel = useMemo(() => unreadChatsByChannel(conversations), [conversations]);
+  // WATI-style view (left list) + quick chip (above the chats), seeded
+  // from `?filter=` so old links keep working.
+  const [view, setView] = useState<InboxView>(() => parseInboxSelection(searchParams.get("filter")).view);
+  const [chip, setChip] = useState<InboxChip>(() => parseInboxSelection(searchParams.get("filter")).chip);
+  const handleViewUnread = useCallback(() => {
+    setView("all");
+    setChip("unread");
+  }, []);
   useEffect(() => {
     try {
       const stored = localStorage.getItem(CONTACT_PANEL_STORAGE_KEY);
@@ -612,7 +620,13 @@ function InboxPageInner() {
         {/* Channels column — wide screens only; narrower screens get the
             same choice as pills at the top of the conversation list. */}
         <div className="hidden xl:flex">
-          <ChannelsPanel value={channel} onChange={setChannel} unread={unreadByChannel} />
+          <ChannelsPanel
+            value={channel}
+            onChange={setChannel}
+            unread={unreadByChannel}
+            view={view}
+            onViewChange={setView}
+          />
         </div>
 
         {/* Left panel: Conversation list.
@@ -630,7 +644,10 @@ function InboxPageInner() {
             conversations={conversations}
             onConversationsLoaded={handleConversationsLoaded}
             resyncToken={resyncToken}
-            initialFilter={parseInboxFilter(searchParams.get("filter"))}
+            view={view}
+            onViewChange={setView}
+            chip={chip}
+            onChipChange={setChip}
             channel={channel}
             onChannelChange={setChannel}
             unreadByChannel={unreadByChannel}
@@ -668,6 +685,7 @@ function InboxPageInner() {
             onRefresh={handleManualRefresh}
             contactPanelOpen={contactPanelOpen}
             onToggleContactPanel={handleToggleContactPanel}
+            onViewUnread={handleViewUnread}
           />
         </div>
 
